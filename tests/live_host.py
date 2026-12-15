@@ -56,9 +56,9 @@ class LocalHost(Host):
             action = params["action"]
             if action["kind"] == "bind":
                 self.bindings.append(action)
+                self.bound.set()
                 if self.provider_error:
                     raise RpcError(REQUEST_FAILED, "private failure")
-                self.bound.set()
             if action["kind"] == "unbind":
                 assert self.bindings[-1]["taskId"] == action["taskId"]
                 self.bound.clear()

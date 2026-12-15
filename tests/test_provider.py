@@ -70,3 +70,17 @@ def test_registration_failure_is_local_and_retryable(tmp_path):
         assert host.bound.is_set()
     finally:
         host.close()
+
+
+def test_opt_out_releases_a_reserved_task_even_if_publication_failed(tmp_path):
+    host = LocalHost(tmp_path)
+    try:
+        host.provider_error = True
+        host.backend.activate(host)
+        assert host.bound.wait(20)
+        host.change(autoRegister=False)
+        assert not host.bound.is_set()
+        assert host.wait()["provider"]["state"] == "offline"
+        assert host.page("service.webview") == {"taskId": "process-0"}
+    finally:
+        host.close()

@@ -37,13 +37,15 @@ class Provider:
                 if process.ready and values.get("autoRegister", True):
                     if not retry and not self._failed and self._binding == (process.task, desired):
                         return
+                    # The host reserves the task before publishing to the Agent. A
+                    # failed reply can still leave a lease to withdraw on opt-out.
+                    self._binding = (process.task, desired)
                     self.host.agent_provider(
                         {
                             "id": "gateway",
                             "action": {"kind": "bind", "taskId": process.task, "protocol": desired},
                         }
                     )
-                    self._binding = (process.task, desired)
                 elif self._binding and self._binding[0] == process.task:
                     self.host.agent_provider(
                         {"id": "gateway", "action": {"kind": "unbind", "taskId": process.task}}
