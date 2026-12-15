@@ -6,6 +6,9 @@ import { resource } from "../src/shared/resource";
 const ready = {
   state: "ready",
   autoStart: true,
+  autoRegister: true,
+  agentProtocol: "responses",
+  provider: { state: "connected", modelCount: 1, credentialConfigured: false },
   port: 10600,
   configuredPort: 10600,
   issue: null,
@@ -197,4 +200,28 @@ test("stopping while a previous refresh is in flight keeps the page stopped", as
   await tick();
   expect(panel.ui.service?.state).toBe("stopped");
   expect(panel.overview.value).toBeNull();
+});
+
+test("registration only patches its own settings and connection tests do not fetch management data", async () => {
+  const { panel, actions, names, responses } = setup({
+    "dashboard.overview": { authorized: false },
+  });
+  await tick();
+  await panel.saveProvider({ autoRegister: false });
+  await panel.saveProvider({ agentProtocol: "chatCompletions" });
+  expect(
+    actions.filter(([name]) => name === "patchSettings").map(([, v]) => v),
+  ).toEqual([{ autoRegister: false }, { agentProtocol: "chatCompletions" }]);
+  actions.length = 0;
+  responses["provider.refresh"] = ready;
+  await panel.testProvider();
+  expect(panel.ui.notice).toBe("connectionOk");
+  expect(names()).toEqual(["provider.refresh", "service.status"]);
+  await panel.refreshModels();
+  expect(panel.ui.notice).toBe("modelsRefreshed");
+  responses["provider.retry"] = ready;
+  await panel.retryProvider();
+  expect(names()).toContain("provider.retry");
+  expect(names()).not.toContain("service.restart");
+  expect(names()).not.toContain("dashboard.models");
 });

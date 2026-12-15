@@ -27,14 +27,6 @@ function unlock() {
         <h2>{{ t("address") }}</h2>
         <CopyValue :text="meta.baseUrl" :t="t" :label="t('address')" />
       </div>
-      <button
-        class="btn"
-        type="button"
-        :disabled="ui.busy"
-        @click="page.agent()"
-      >
-        {{ t("agent") }}
-      </button>
     </div>
     <div class="line protocols">
       <span class="caption">OpenAI · Responses / Chat Completions</span>

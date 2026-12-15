@@ -123,20 +123,34 @@ export function gateway(client: Client, initial: string) {
       ui.busy = false;
     }
   }
-  function service(action: "start" | "stop" | "restart") {
+  function updateService(method: string, success?: Key) {
     return run(async () => {
       const requested = ++generation;
       clearTimeout(timer);
       ui.refreshing = false;
       let next: Service;
       try {
-        next = await client.call<Service>("service." + action);
+        next = await client.call<Service>(method);
       } catch (error) {
         if (requested === generation) void refresh(false);
         throw error;
       }
       if (requested !== generation) return;
-      await applyStatus(next, true);
+      await applyStatus(next, success !== "connectionOk");
+      if (
+        success &&
+        (next.provider.state === "connected" ||
+          next.provider.state === "noModels")
+      )
+        ui.notice = success;
+      await refresh(false);
+    });
+  }
+  function saveProvider(
+    change: Pick<Service, "autoRegister"> | Pick<Service, "agentProtocol">,
+  ) {
+    return run(async () => {
+      await client.patchSettings(change);
       await refresh(false);
     });
   }
@@ -230,7 +244,12 @@ export function gateway(client: Client, initial: string) {
     login,
     start,
     refresh,
-    service,
+    saveProvider,
+    service: (action: "start" | "stop" | "restart") =>
+      updateService("service." + action),
+    testProvider: () => updateService("provider.refresh", "connectionOk"),
+    refreshModels: () => updateService("provider.refresh", "modelsRefreshed"),
+    retryProvider: () => updateService("provider.retry", "connectionOk"),
     open,
     access,
     select,

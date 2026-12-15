@@ -18,10 +18,26 @@ export type Phase =
   | "unreachable"
   | "stopped"
   | "failed";
+export interface AgentProvider {
+  state:
+    | "offline"
+    | "waitingForAgent"
+    | "disabled"
+    | "ready"
+    | "connected"
+    | "unauthorized"
+    | "noModels"
+    | "failed";
+  credentialConfigured: boolean;
+  modelCount: number | null;
+}
 export interface Service {
   state: Phase;
   issue: string | null;
   autoStart: boolean;
+  autoRegister: boolean;
+  agentProtocol: "responses" | "chatCompletions";
+  provider: AgentProvider;
   configuredPort: number | null;
   port: number | null;
   restartRequired: boolean;

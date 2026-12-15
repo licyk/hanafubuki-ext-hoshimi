@@ -4,6 +4,7 @@ import * as frame from "@hanafubuki/extension-sdk/frame";
 import { BaseTabs, InfoBar, LoadingState } from "@hanafubuki/extension-sdk/ui";
 import { gateway, type Tab } from "./gateway";
 import ServiceHeader from "../features/overview/ServiceHeader.vue";
+import AgentProvider from "../features/connection/AgentProvider.vue";
 import Connection from "../features/connection/Connection.vue";
 import Models from "../features/connection/Models.vue";
 import Channels from "../features/accounts/Channels.vue";
@@ -65,6 +66,7 @@ onScopeDispose(page.start());
       severity="warning"
       :message="t('needRestart')"
     />
+    <AgentProvider v-if="ui.service" :page="page" :service="ui.service" />
     <template v-if="ui.service?.state === 'ready'">
       <ResultPanel :data="overview" :t="t" :retry="page.refresh">
         <Connection v-if="overview.value" :page="page" :meta="overview.value" />
