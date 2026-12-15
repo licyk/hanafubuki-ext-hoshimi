@@ -4,6 +4,7 @@ import json
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,23 @@ def test_global_guest_does_not_start_when_disabled(tmp_path):
         assert guest.call("shutdown") == {"result": {}}
     finally:
         guest.close()
+
+
+def test_startup_probes_its_own_service_without_a_frame(tmp_path):
+    host = LocalHost(tmp_path)
+    try:
+        host.backend.activate(host)
+        deadline = time.monotonic() + 20
+        process = host.backend.runtime.process
+        assert process is not None
+        while not process.ready and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert process.bound and process.ready
+        assert host.backend.runtime.live().task == "process-0"
+        host.backend.runtime.stop()
+        assert process.ended.wait(10)
+    finally:
+        host.close()
 
 
 def test_live_service_has_one_task_and_restarts_with_new_settings(tmp_path):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
@@ -24,8 +24,11 @@ class Process:
     marker: str = ""
     bound: bool = False
     ready: bool = False
+    probing: bool = False
     stopping: bool = False
     restart: bool = False
+    ended: threading.Event = field(default_factory=threading.Event)
+    health_error: str | None = None
 
 
 def command(data: Path, port: int) -> ProcessRunParams:
@@ -118,6 +121,7 @@ class Runtime:
             self.closed = True
             if self.process:
                 self.process.restart = False
+                self.process.ended.set()
 
     def notice(self, method: str, params: dict[str, Any]) -> bool:
         """Return True only when this process ended."""
@@ -131,8 +135,14 @@ class Runtime:
                 text = process.marker + params["data"].replace("\r", "")
                 process.bound = marker in text
                 process.marker = "" if process.bound else text[-len(marker) :]
+                if process.bound and not self.closed:
+                    process.probing = True
+                    threading.Thread(
+                        target=self._await_health, args=(process,), daemon=True
+                    ).start()
             if method != "process.exit":
                 return False
+            process.ended.set()
             self.process = None
             self.error = None
             if not process.stopping and params["status"] != "cancelled":
@@ -140,6 +150,36 @@ class Runtime:
         if process.restart:
             self.start()
         return True
+
+    def _await_health(self, process: Process) -> None:
+        # The socket is reserved before Uvicorn starts accepting requests.
+        deadline = time.monotonic() + 30
+        try:
+            while not process.ended.is_set():
+                if self._probe(process) or process.health_error or time.monotonic() >= deadline:
+                    return
+                process.ended.wait(0.25)
+        finally:
+            process.probing = False
+
+    def _probe(self, process: Process) -> bool:
+        if process.stopping or process.ended.is_set():
+            return False
+        issue = None
+        try:
+            healthy = (
+                request(self.host, process.port, "/health", timeout=1500).get("status") == "ok"
+            )
+        except GatewayError as error:
+            healthy = False
+            if str(error) == "networkDenied":
+                issue = str(error)
+        with self.lock:
+            if process is not self.process or process.stopping or self.closed:
+                return False
+            process.ready = healthy
+            process.health_error = issue
+        return healthy
 
     def live(self) -> Process:
         with self.lock:
@@ -159,16 +199,11 @@ class Runtime:
         state = "failed" if self.error else "stopped"
         if process:
             state = "starting"
-            if process.bound and not process.stopping:
-                try:
-                    reply = request(self.host, process.port, "/health", timeout=1500)
-                    process.ready = reply.get("status") == "ok"
-                except GatewayError as error:
-                    process.ready = False
-                    if str(error) == "networkDenied":
-                        issue = str(error)
-                if process.ready:
-                    state = "ready"
+            if process.bound and not process.probing:
+                self._probe(process)
+            issue = process.health_error or issue
+            if process.ready:
+                state = "ready"
             if state == "starting" and time.monotonic() - process.started > 30:
                 state = "unreachable"
             if process.stopping:
