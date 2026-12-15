@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from hanafubuki_extension import METHOD_NOT_FOUND, REQUEST_FAILED, Handler, Host, RpcError
+from service.dashboard import Dashboard
 from service.runtime import Runtime
 from service.transport import GatewayError
 from webview import open_task
@@ -14,6 +15,7 @@ from webview import open_task
 class Backend(Handler):
     def initialize(self, host: Host, params: dict[str, Any]) -> dict[str, Any]:
         self.runtime = Runtime(host, Path(params["dataDir"]))
+        self.dashboard = Dashboard(self.runtime)
         return super().initialize(host, params)
 
     def activate(self, host: Host) -> None:
@@ -42,6 +44,10 @@ class Backend(Handler):
                 return self.runtime.status()
             if method == "service.webview":
                 return open_task(self.runtime)
+            if method.startswith("dashboard."):
+                return self.dashboard.call(
+                    method.removeprefix("dashboard."), params if isinstance(params, dict) else {}
+                )
             raise RpcError(METHOD_NOT_FOUND, "unknown action")
         except GatewayError as error:
             raise RpcError(REQUEST_FAILED, str(error)) from None

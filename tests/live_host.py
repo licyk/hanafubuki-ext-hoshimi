@@ -30,6 +30,9 @@ class LocalHost(Host):
         self.launches: list[dict[str, Any]] = []
         self.requests: list[str] = []
         self.output: list[str] = []
+        self.entries: dict[tuple[str, str], str] = {}
+        self.keyring = True
+        self.patches: list[str] = []
         self.client = httpx.Client(trust_env=False)
         self.backend = Backend()
         self.initialize_params = {"dataDir": str(directory)}
@@ -56,7 +59,18 @@ class LocalHost(Host):
             self.workers.append(worker)
             worker.start()
             return {"taskId": task}
+        if method.startswith("credentials."):
+            if not self.keyring:
+                raise RpcError(REQUEST_FAILED, "no user keyring")
+            key = params["account"], params["key"]
+            if method == "credentials.set":
+                self.entries[key] = params["value"]
+            if method == "credentials.delete":
+                self.entries.pop(key, None)
+            return {"value": self.entries.get(key)}
         if method == "http.request":
+            if params["method"] == "PATCH":
+                self.patches.append(params["body"])
             self.requests.append(params["url"].split("?")[0])
             try:
                 reply = self.client.request(
