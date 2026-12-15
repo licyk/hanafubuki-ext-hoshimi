@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from auth.login import Login
 from hanafubuki_extension import METHOD_NOT_FOUND, REQUEST_FAILED, Handler, Host, RpcError
 from service.dashboard import Dashboard
 from service.runtime import Runtime
@@ -16,6 +17,7 @@ class Backend(Handler):
     def initialize(self, host: Host, params: dict[str, Any]) -> dict[str, Any]:
         self.runtime = Runtime(host, Path(params["dataDir"]))
         self.dashboard = Dashboard(self.runtime)
+        self.login = Login(self.dashboard)
         return super().initialize(host, params)
 
     def activate(self, host: Host) -> None:
@@ -23,10 +25,11 @@ class Backend(Handler):
 
     def deactivate(self, host: Host) -> None:
         self.runtime.close()
+        self.login.end()
 
     def notification(self, host: Host, method: str, params: Any) -> None:
-        if method in ("process.output", "process.exit"):
-            self.runtime.notice(method, params)
+        if method in ("process.output", "process.exit") and self.runtime.notice(method, params):
+            self.login.end()
 
     def frame_call(
         self, host: Host, frame: str, method: str, params: Any, context: dict[str, Any]
@@ -40,14 +43,18 @@ class Backend(Handler):
                 self.runtime.start()
                 return self.runtime.status()
             if method in ("service.stop", "service.restart"):
+                self.login.end(cancel=True)
                 self.runtime.stop(restart=method == "service.restart")
                 return self.runtime.status()
             if method == "service.webview":
                 return open_task(self.runtime)
+            args = params if isinstance(params, dict) else {}
+            if method.startswith("login."):
+                return self.login.call(method.removeprefix("login."), args)
+            if method == "dashboard.forget":
+                self.login.end(cancel=True)
             if method.startswith("dashboard."):
-                return self.dashboard.call(
-                    method.removeprefix("dashboard."), params if isinstance(params, dict) else {}
-                )
+                return self.dashboard.call(method.removeprefix("dashboard."), args)
             raise RpcError(METHOD_NOT_FOUND, "unknown action")
         except GatewayError as error:
             raise RpcError(REQUEST_FAILED, str(error)) from None

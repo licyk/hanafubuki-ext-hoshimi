@@ -59,6 +59,8 @@ def request(
         result = json.loads(response["body"])
     except ValueError:
         raise GatewayError("unexpectedReply") from None
+    if path == "/api/v1/login/providers" and isinstance(result, list):
+        return {"providers": [provider for provider in result if isinstance(provider, str)]}
     if not isinstance(result, dict):
         raise GatewayError("unexpectedReply")
     return result

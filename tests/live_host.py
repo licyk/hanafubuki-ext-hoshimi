@@ -32,6 +32,9 @@ class LocalHost(Host):
         self.output: list[str] = []
         self.entries: dict[tuple[str, str], str] = {}
         self.keyring = True
+        self.flows: list[str] = []
+        self.opened: list[str] = []
+        self.denied = False
         self.patches: list[str] = []
         self.client = httpx.Client(trust_env=False)
         self.backend = Backend()
@@ -59,6 +62,19 @@ class LocalHost(Host):
             self.workers.append(worker)
             worker.start()
             return {"taskId": task}
+        if method == "auth.begin":
+            assert not self.flows and not params["loopback"]
+            self.flows.append("host-flow")
+            return {"flowId": "host-flow", "redirectUri": None}
+        if method == "auth.open":
+            assert params["flowId"] in self.flows
+            if self.denied:
+                raise RpcError(REQUEST_FAILED, "cannot open")
+            self.opened.append(params["url"])
+            return {}
+        if method == "auth.end":
+            self.flows.remove(params["flowId"])
+            return {}
         if method.startswith("credentials."):
             if not self.keyring:
                 raise RpcError(REQUEST_FAILED, "no user keyring")
