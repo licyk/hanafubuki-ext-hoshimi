@@ -51,9 +51,13 @@ class Dashboard:
             "keyringUnavailable": self.key.unavailable,
         }
 
-    def read(self, path: str) -> dict[str, Any]:
+    def read(self, path: str, *, timeout: int = 5000) -> dict[str, Any]:
         return request(
-            self.host, self.runtime.live().port, "/api/v1/" + path, token=self.key.secret
+            self.host,
+            self.runtime.live().port,
+            "/api/v1/" + path,
+            token=self.key.secret,
+            timeout=timeout,
         )
 
     def models(self) -> list[dict[str, Any]]:
@@ -67,7 +71,8 @@ class Dashboard:
                 "vision": item.get("vision"),
                 "unavailable": item.get("unavailable", False),
             }
-            for item in self.read("models")["data"]
+            # A cold catalog can wait for several upstream discovery calls.
+            for item in self.read("models", timeout=15000)["data"]
         ]
 
     def channels(self) -> list[dict[str, Any]]:
