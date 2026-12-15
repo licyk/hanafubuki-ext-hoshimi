@@ -13,6 +13,7 @@ from typing import Any
 from hanafubuki_extension import Host, RpcError
 from hanafubuki_extension.protocol import ProcessRunParams
 
+from .provider import Provider, protocol
 from .transport import GatewayError, request
 
 
@@ -60,8 +61,7 @@ def command(data: Path, port: int) -> ProcessRunParams:
     }
 
 
-def preferences(host: Host) -> tuple[bool, int]:
-    values = host.settings_get()["values"]
+def preferences(values: dict[str, Any]) -> tuple[bool, int]:
     port = values.get("port", 10600)
     if not isinstance(port, (int, float)) or not 1 <= port <= 65535 or int(port) != port:
         raise GatewayError("invalidPort")
@@ -71,6 +71,7 @@ def preferences(host: Host) -> tuple[bool, int]:
 class Runtime:
     def __init__(self, host: Host, data: Path) -> None:
         self.host = host
+        self.provider = Provider(host)
         self.data = data
         self.lock = threading.Lock()
         self.process: Process | None = None
@@ -79,7 +80,7 @@ class Runtime:
 
     def start(self, *, automatic: bool = False) -> None:
         try:
-            auto, port = preferences(self.host)
+            auto, port = preferences(self.host.settings_get()["values"])
             if automatic and not auto:
                 return
             spec = command(self.data, port)
@@ -177,8 +178,11 @@ class Runtime:
         with self.lock:
             if process is not self.process or process.stopping or self.closed:
                 return False
+            changed = process.ready != healthy
             process.ready = healthy
             process.health_error = issue
+        if changed:
+            self.provider.sync(process)
         return healthy
 
     def live(self) -> Process:
@@ -188,9 +192,15 @@ class Runtime:
                 raise GatewayError("notReady")
             return process
 
-    def status(self) -> dict[str, Any]:
+    def sync_provider(self, *, retry: bool = False) -> None:
+        with self.lock:
+            process = self.process
+        self.provider.sync(process, retry=retry)
+
+    def status(self, *, refresh: bool = False) -> dict[str, Any]:
+        values = self.host.settings_get()["values"]
         try:
-            automatic, configured = preferences(self.host)
+            automatic, configured = preferences(values)
             issue = self.error
         except GatewayError as error:
             automatic, configured, issue = False, None, str(error)
@@ -212,6 +222,12 @@ class Runtime:
             "state": state,
             "issue": issue,
             "autoStart": automatic,
+            "autoRegister": values.get("autoRegister", True),
+            "agentProtocol": protocol(values),
+            "provider": self.provider.status(
+                ready=state == "ready",
+                refresh=refresh and state == "ready" and values.get("autoRegister", True),
+            ),
             "configuredPort": configured,
             "port": process.port if process else None,
             "restartRequired": bool(process and configured and configured != process.port),

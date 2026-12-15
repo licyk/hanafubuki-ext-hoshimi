@@ -25,6 +25,14 @@ def test_global_guest_does_not_start_when_disabled(tmp_path):
     )
 
     def reply(method, params):
+        if method == "events.subscribe":
+            assert params["topics"] == ["settings"]
+            return {"result": params}
+        if method == "agent.provider":
+            assert params["action"] == {"kind": "status"}
+            return {
+                "result": {"state": "offline", "credentialConfigured": False, "modelCount": None}
+            }
         assert method == "settings.get"
         return {"result": {"values": {"autoStart": False}}}
 
@@ -103,6 +111,7 @@ def test_port_conflict_never_sends_even_health_to_the_other_server(tmp_path):
             host.backend.activate(host)
             assert host.wait("failed")["issue"] == "portBusy"
             assert host.requests == []
+            assert not host.bound.is_set()
             host.settings["port"] = free_port()
             host.page("service.start")
             assert not host.wait()["issue"]

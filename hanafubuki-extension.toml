@@ -34,6 +34,12 @@ network = [
 [contributes]
 settings = "schemas/settings.json"
 
+[[contributes.agent.providers]]
+id = "gateway"
+name = "Hoshimi"
+protocol = "responses"
+basePath = "/v1"
+
 [[contributes.ui]]
 slot = "pages"
 id = "gateway"

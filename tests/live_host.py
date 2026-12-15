@@ -29,6 +29,10 @@ class LocalHost(Host):
         self.children: dict[str, subprocess.Popen[bytes]] = {}
         self.launches: list[dict[str, Any]] = []
         self.requests: list[str] = []
+        self.bound = threading.Event()
+        self.bindings: list[dict[str, Any]] = []
+        self.provider_error = False
+        self.refreshes = 0
         self.output: list[str] = []
         self.entries: dict[tuple[str, str], str] = {}
         self.keyring = True
@@ -44,6 +48,27 @@ class LocalHost(Host):
     def call(self, method: str, params: Any = None) -> Any:
         if method == "settings.get":
             return {"values": dict(self.settings)}
+        if method == "events.subscribe":
+            assert params["topics"] == ["settings"]
+            return params
+        if method == "agent.provider":
+            assert params["id"] == "gateway"
+            action = params["action"]
+            if action["kind"] == "bind":
+                self.bindings.append(action)
+                if self.provider_error:
+                    raise RpcError(REQUEST_FAILED, "private failure")
+                self.bound.set()
+            if action["kind"] == "unbind":
+                assert self.bindings[-1]["taskId"] == action["taskId"]
+                self.bound.clear()
+            if action["kind"] == "refresh":
+                self.refreshes += 1
+            return {
+                "state": "connected" if self.bound.is_set() else "offline",
+                "credentialConfigured": self.bound.is_set(),
+                "modelCount": 12 if self.bound.is_set() else None,
+            }
         if method == "process.cancel":
             self.children[params["taskId"]].terminate()
             return {}
@@ -113,10 +138,18 @@ class LocalHost(Host):
                     self, "process.output", {"taskId": task, "stream": "stdout", "data": chunk}
                 )
         code = child.wait()
+        if self.bindings and self.bindings[-1]["taskId"] == task:
+            self.bound.clear()
         self.backend.notification(
             self,
             "process.exit",
             {"taskId": task, "status": "exited" if code == 0 else "failed", "exitCode": code},
+        )
+
+    def change(self, **values: Any) -> None:
+        self.settings.update(values)
+        self.backend.notification(
+            self, "event", {"topic": "settings", "data": {"values": self.settings}}
         )
 
     def page(self, method: str, **params: Any) -> Any:

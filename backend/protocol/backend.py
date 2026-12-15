@@ -21,6 +21,7 @@ class Backend(Handler):
         return super().initialize(host, params)
 
     def activate(self, host: Host) -> None:
+        host.events_subscribe({"topics": ["settings"]})
         self.runtime.start(automatic=True)
 
     def deactivate(self, host: Host) -> None:
@@ -28,6 +29,8 @@ class Backend(Handler):
         self.login.end()
 
     def notification(self, host: Host, method: str, params: Any) -> None:
+        if method == "event" and params.get("topic") == "settings":
+            self.runtime.sync_provider()
         if method in ("process.output", "process.exit") and self.runtime.notice(method, params):
             self.login.end()
 
@@ -39,6 +42,10 @@ class Backend(Handler):
         try:
             if method == "service.status":
                 return self.runtime.status()
+            if method in ("provider.refresh", "provider.retry"):
+                if method == "provider.retry":
+                    self.runtime.sync_provider(retry=True)
+                return self.runtime.status(refresh=True)
             if method == "service.start":
                 self.runtime.start()
                 return self.runtime.status()

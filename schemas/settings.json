@@ -38,5 +38,58 @@
         "zh": "Hoshimi 仅监听 127.0.0.1。修改端口后重启服务生效。"
       }
     }
+  },
+  {
+    "key": "autoRegister",
+    "kind": "boolean",
+    "label": {
+      "kind": "literal",
+      "text": {
+        "en": "Connect to the built-in Agent",
+        "zh": "接入内置 Agent"
+      }
+    },
+    "default": true,
+    "help": {
+      "kind": "literal",
+      "text": {
+        "en": "Register the running gateway as a model provider. Turning this off leaves the API and WebUI running.",
+        "zh": "将运行中的 Hoshimi 注册为模型提供商。关闭后保留 API 和 WebUI 服务。"
+      }
+    }
+  },
+  {
+    "key": "agentProtocol",
+    "kind": "select",
+    "label": {
+      "kind": "literal",
+      "text": {
+        "en": "Agent API protocol",
+        "zh": "Agent 接口协议"
+      }
+    },
+    "default": "responses",
+    "options": [
+      {
+        "value": "responses",
+        "label": {
+          "kind": "literal",
+          "text": {
+            "en": "Responses",
+            "zh": "Responses"
+          }
+        }
+      },
+      {
+        "value": "chatCompletions",
+        "label": {
+          "kind": "literal",
+          "text": {
+            "en": "Chat Completions",
+            "zh": "Chat Completions"
+          }
+        }
+      }
+    ]
   }
 ]
