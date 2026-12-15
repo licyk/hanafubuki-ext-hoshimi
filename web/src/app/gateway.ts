@@ -123,7 +123,11 @@ export function gateway(client: Client, initial: string) {
       ui.busy = false;
     }
   }
-  function updateService(method: string, success?: Key) {
+  function updateService(
+    method: string,
+    refreshDashboard: boolean,
+    success?: Key,
+  ) {
     return run(async () => {
       const requested = ++generation;
       clearTimeout(timer);
@@ -136,7 +140,7 @@ export function gateway(client: Client, initial: string) {
         throw error;
       }
       if (requested !== generation) return;
-      await applyStatus(next, success !== "connectionOk");
+      await applyStatus(next, refreshDashboard);
       if (
         success &&
         (next.provider.state === "connected" ||
@@ -246,10 +250,12 @@ export function gateway(client: Client, initial: string) {
     refresh,
     saveProvider,
     service: (action: "start" | "stop" | "restart") =>
-      updateService("service." + action),
-    testProvider: () => updateService("provider.refresh", "connectionOk"),
-    refreshModels: () => updateService("provider.refresh", "modelsRefreshed"),
-    retryProvider: () => updateService("provider.retry", "connectionOk"),
+      updateService("service." + action, true),
+    testProvider: () =>
+      updateService("provider.refresh", false, "connectionOk"),
+    refreshModels: () =>
+      updateService("provider.refresh", true, "modelsRefreshed"),
+    retryProvider: () => updateService("provider.retry", false, "connectionOk"),
     open,
     access,
     select,

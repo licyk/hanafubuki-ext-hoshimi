@@ -225,3 +225,16 @@ test("registration only patches its own settings and connection tests do not fet
   expect(names()).not.toContain("service.restart");
   expect(names()).not.toContain("dashboard.models");
 });
+
+test("model refresh also refreshes the visible catalog without a separate sign-in", async () => {
+  const { panel, actions, names } = setup({ "provider.refresh": ready });
+  await tick();
+  actions.length = 0;
+  await panel.refreshModels();
+  expect(names()).toEqual([
+    "provider.refresh",
+    "dashboard.overview",
+    "dashboard.models",
+    "service.status",
+  ]);
+});
