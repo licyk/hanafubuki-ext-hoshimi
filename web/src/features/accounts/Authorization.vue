@@ -2,11 +2,11 @@
 import { computed, ref, watch } from "vue";
 import {
   BaseDropdown,
-  BaseInput,
   InfoBar,
   StatusBadge,
 } from "@hanafubuki/extension-sdk/ui";
 import type { Gateway } from "../../app/gateway";
+import SecretInput from "../../shared/SecretInput.vue";
 import CopyValue from "../../shared/CopyValue.vue";
 const { page } = defineProps<{ page: Gateway }>();
 const { t, providers, login, channels } = page;
@@ -69,14 +69,13 @@ function send() {
         />
       </div>
       <div v-if="login.current.waitingFor" class="line">
-        <BaseInput
+        <SecretInput
+          :t="t"
           @keydown.enter.prevent="send"
           v-model="answer"
           class="search"
-          type="password"
           :aria-label="t(login.current.waitingFor)"
           :placeholder="t(login.current.waitingFor)"
-          autocomplete="off"
         />
         <button
           class="btn btn-primary"

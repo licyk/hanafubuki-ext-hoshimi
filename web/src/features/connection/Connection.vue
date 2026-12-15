@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import {
-  BaseInput,
   FormField,
   InfoBar,
   StatusBadge,
@@ -9,6 +8,7 @@ import {
 } from "@hanafubuki/extension-sdk/ui";
 import type { Gateway } from "../../app/gateway";
 import type { Overview } from "../../shared/contracts";
+import SecretInput from "../../shared/SecretInput.vue";
 import CopyValue from "../../shared/CopyValue.vue";
 const { page, meta } = defineProps<{ page: Gateway; meta: Overview }>();
 const { ui, t } = page;
@@ -80,12 +80,11 @@ function unlock() {
     <div role="group" v-if="!meta.authorized" class="stack">
       <FormField :label="t('adminKey')" :help="t('accessHelp')"
         ><template #default="{ controlId }">
-          <BaseInput
+          <SecretInput
+            :t="t"
             @keydown.enter.prevent="unlock"
             :id="controlId"
             v-model="token"
-            type="password"
-            autocomplete="off"
             required
           /> </template
       ></FormField>

@@ -21,6 +21,10 @@ const copy = {
   address: ["API base URL", "API 基础地址"],
   copy: ["Copy", "复制"],
   copied: ["Copied", "已复制"],
+  show: ["Show", "显示"],
+  hide: ["Hide", "隐藏"],
+  revealInput: ["Show value", "显示输入内容"],
+  hideInput: ["Hide value", "隐藏输入内容"],
   manualCopy: ["Select the text and copy it manually.", "请选中文字手动复制。"],
   agent: ["Agent settings", "前往 Agent 设置"],
   guide: [
