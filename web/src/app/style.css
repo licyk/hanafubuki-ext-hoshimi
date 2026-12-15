@@ -1,0 +1,88 @@
+body,
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+h1 {
+  font: var(--type-title);
+}
+h2 {
+  font: var(--type-subtitle);
+}
+h3 {
+  font: var(--type-body-strong);
+}
+h1,
+h2,
+h3,
+p,
+span,
+strong {
+  overflow-wrap: anywhere;
+}
+.caption {
+  font: var(--type-caption);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-3);
+}
+.stack.close {
+  gap: var(--space-1);
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.spread {
+  justify-content: space-between;
+}
+.right {
+  justify-content: flex-end;
+}
+main.stack {
+  max-width: 1100px;
+  padding: var(--space-5);
+  margin-inline: auto;
+  gap: var(--space-4);
+  box-sizing: border-box;
+}
+.row {
+  padding: var(--space-3) var(--space-4);
+}
+.block {
+  padding: var(--space-5);
+}
+.number {
+  width: 115px;
+  max-width: 100%;
+}
+.search {
+  flex: 1 1 170px;
+  min-width: 0;
+  max-width: 440px;
+}
+.empty {
+  padding-block: var(--space-5);
+  text-align: center;
+}
+@media (max-width: 560px) {
+  main.stack {
+    padding: var(--space-3);
+  }
+  .block,
+  .row {
+    padding: var(--space-3);
+  }
+  .number {
+    width: 92px;
+  }
+}

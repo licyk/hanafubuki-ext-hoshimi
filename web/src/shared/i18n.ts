@@ -1,0 +1,221 @@
+import { ref } from "vue";
+
+const copy = {
+  gateway: ["Local model API", "本地模型 API"],
+  ready: ["Running", "运行中"],
+  starting: ["Starting", "启动中"],
+  stopped: ["Stopped", "已停止"],
+  failed: ["Failed", "启动失败"],
+  stopping: ["Stopping", "停止中"],
+  restarting: ["Restarting", "重启中"],
+  unreachable: ["No response", "服务未响应"],
+  refresh: ["Refresh", "刷新"],
+  retry: ["Retry", "重试"],
+  open: ["Open Hoshimi", "打开 Hoshimi 界面"],
+  restart: ["Restart", "重启"],
+  start: ["Start service", "启动服务"],
+  stop: ["Stop", "停止"],
+  service: ["Service", "服务"],
+  local: ["Local connections only", "仅限本机"],
+  connection: ["Connect", "接入"],
+  address: ["API base URL", "API 基础地址"],
+  copy: ["Copy", "复制"],
+  copied: ["Copied", "已复制"],
+  manualCopy: ["Select the text and copy it manually.", "请选中文字手动复制。"],
+  agent: ["Agent settings", "前往 Agent 设置"],
+  guide: [
+    "Add a Responses or Chat Completions provider in Agent settings. Paste the URL, enter the model key if enabled, then select a model.",
+    "在 Agent 设置中新建 Responses 或 Chat Completions 提供方，粘贴上方地址。启用了模型鉴权时填写模型密钥，再选择模型。",
+  ],
+  modelKey: ["Model key", "模型密钥"],
+  adminKey: ["Management token", "管理令牌"],
+  enabled: ["Required", "已启用"],
+  notNeeded: ["Not required", "未启用"],
+  unknown: ["Unknown", "未知"],
+  remember: ["Remember in system keyring", "保存到系统钥匙串"],
+  forget: ["Forget token", "忘记令牌"],
+  unlock: ["Connect", "连接"],
+  session: ["Session only", "仅本次会话"],
+  stored: ["Saved in keyring", "已存入钥匙串"],
+  keyring: [
+    "The keyring is unavailable. This session can still connect. Saved entries could not be changed.",
+    "系统钥匙串不可用，仍可在本次会话连接。已存条目无法更改。",
+  ],
+  accessHelp: [
+    "Enter the management token configured in Hoshimi. The model key is separate.",
+    "请输入 Hoshimi 设置中的管理令牌。模型调用使用单独的密钥。",
+  ],
+  authHelp: [
+    "Manage access keys and advanced channels in Hoshimi. Each client keeps its own model key.",
+    "在 Hoshimi 界面管理访问密钥和高级渠道。每个客户端单独保存模型密钥。",
+  ],
+  models: ["Models", "模型"],
+  channels: ["Channels", "渠道"],
+  settings: ["Settings", "设置"],
+  usage: ["Usage", "用量"],
+  sections: ["Dashboard", "管理面板"],
+  defaultModel: ["Default model", "默认模型"],
+  defaultHelp: [
+    "Leave blank to follow the gateway default.",
+    "留空使用服务默认值。",
+  ],
+  autoStart: ["Start automatically", "自动启动"],
+  autoHelp: ["Start Hoshimi with this extension.", "扩展启动时自动开启服务。"],
+  port: ["Local port", "本机端口"],
+  apply: ["Save", "保存"],
+  saved: ["Changes saved", "设置已保存"],
+  needRestart: [
+    "Restart to apply the new service settings.",
+    "重启服务后应用新设置。",
+  ],
+  updates: ["Check for updates", "检查更新"],
+  keepDays: ["Retain usage history (days)", "用量记录保留天数"],
+  retentionOff: [
+    "Automatic cleanup is off in Hoshimi.",
+    "Hoshimi 已关闭自动清理。",
+  ],
+  accounts: ["Accounts", "账号"],
+  providers: ["Providers", "提供方"],
+  showAll: ["Show all", "显示全部"],
+  searchModel: ["Find a model or provider", "搜索模型或提供方"],
+  searchChannel: ["Find a channel", "搜索渠道"],
+  activeOnly: ["In use", "已启用"],
+  all: ["All", "全部"],
+  ok: ["Available", "可用"],
+  empty: ["Unconfigured", "未配置"],
+  disabled: ["Disabled", "已停用"],
+  attention: ["Needs attention", "需处理"],
+  keyless: ["No account needed", "免账号"],
+  relogin: ["Sign in again", "重新授权"],
+  login: ["Sign in", "授权登录"],
+  authTitle: ["Account sign-in", "账号授权"],
+  loginProvider: ["Select a provider", "选择提供方"],
+  cooldown: ["Cooling down", "冷却中"],
+  authorize: ["Add account", "添加账号"],
+  waiting: [
+    "Complete sign-in in your browser. This panel will refresh automatically.",
+    "请在浏览器完成授权，面板将自动刷新。",
+  ],
+  device: ["Enter this code on the authorization page", "在授权页面输入设备码"],
+  reopen: ["Reopen browser", "重新打开浏览器"],
+  cancel: ["Cancel", "取消"],
+  send: ["Submit", "提交"],
+  expired: ["Sign-in expired. Please start again.", "授权已过期，请重新开始。"],
+  cancelled: ["Sign-in cancelled", "授权已取消"],
+  succeeded: ["Signed in", "授权成功"],
+  planDenied: [
+    "The provider did not confirm plan access.",
+    "提供方未确认当前套餐的访问权限。",
+  ],
+  loginFailed: [
+    "Sign-in failed. Check the browser and try again. Existing accounts are unchanged.",
+    "授权失败，请检查浏览器后重试。原账号保持不变。",
+  ],
+  manual_code: ["Authorization code or redirect URL", "授权码或跳转地址"],
+  personal_token: ["Personal access token", "个人访问令牌"],
+  callback_url: ["Final redirect URL", "最终跳转地址"],
+  pending: ["Waiting for authorization", "等待授权"],
+  timeLeft: ["Seconds left", "剩余秒数"],
+  default: ["Default", "默认"],
+  vision: ["Vision", "视觉"],
+  tools: ["Tools", "工具"],
+  unavailable: ["Unavailable", "不可用"],
+  noMatch: ["No matching results", "没有匹配的结果"],
+  more: ["Show more", "显示更多"],
+  modelId: ["Model ID", "模型 ID"],
+  today: ["Today", "今天"],
+  week: ["Last 7 days", "近七天"],
+  calls: ["Requests", "请求数"],
+  failures: ["Failed requests", "失败请求"],
+  total: ["Total tokens", "总词元数"],
+  input: ["Input", "输入"],
+  output: ["Output", "输出"],
+  reasoning: ["Reasoning", "推理"],
+  cacheRead: ["Cache reads", "缓存读取"],
+  cacheWrite: ["Cache writes", "缓存写入"],
+  noUsage: ["Unmetered requests", "无用量记录的请求"],
+  updated: ["Updated", "更新于"],
+  retryLater: ["The extension backend is unavailable.", "扩展后端暂不可用。"],
+  stoppedHelp: [
+    "Start the local service to access models, accounts and usage.",
+    "启动本机服务后可查看模型、账号和用量。",
+  ],
+  loading: ["Loading…", "加载中…"],
+  portBusy: [
+    "Another process uses this port. Change the port and start again.",
+    "端口已被占用，请修改后重新启动。",
+  ],
+  unauthorized: [
+    "Check the management token and reconnect.",
+    "请检查管理令牌并重新连接。",
+  ],
+  notReady: ["The service is not ready.", "服务尚未就绪。"],
+  missingPackage: [
+    "Hoshimi is missing. Reinstall the extension dependencies.",
+    "未找到 Hoshimi，请重新安装扩展依赖。",
+  ],
+  invalidPort: [
+    "Enter a whole port number from 1 to 65535.",
+    "请输入 1 到 65535 之间的整数端口。",
+  ],
+  tooLarge: [
+    "This response is too large for the panel. Open Hoshimi for details.",
+    "响应超过面板上限，请进入 Hoshimi 界面查看。",
+  ],
+  networkDenied: [
+    "The extension needs loopback network access.",
+    "扩展需要访问本机回环地址的权限。",
+  ],
+  processExited: [
+    "The process exited. Check the task log and restart.",
+    "进程已退出，请检查任务日志后重新启动。",
+  ],
+  startFailed: [
+    "Could not start the service. Check dependencies and process permissions.",
+    "服务启动失败，请检查依赖和进程权限。",
+  ],
+  stopFailed: [
+    "Could not stop the service. Retry from Task Center.",
+    "服务未能停止，请在任务中心重试。",
+  ],
+  browserUnavailable: [
+    "The browser sign-in page could not be opened. Check the allowed provider or open Hoshimi.",
+    "无法打开浏览器授权页，请检查提供方权限或进入 Hoshimi 界面。",
+  ],
+  loginBusy: [
+    "Finish or cancel the current sign-in first.",
+    "请先完成或取消当前授权。",
+  ],
+  invalidRequest: ["Check your input and try again.", "请检查输入后重试。"],
+  invalidKey: ["Enter your management token.", "请输入管理令牌。"],
+  unknownAccount: [
+    "Refresh the channel list and retry.",
+    "请刷新渠道列表后重试。",
+  ],
+  authDisabled: ["Management authentication is disabled.", "管理鉴权未开启。"],
+  inputRequired: [
+    "Enter the requested sign-in value.",
+    "请按提示填写授权信息。",
+  ],
+  requestFailed: [
+    "Request failed. Refresh and try again.",
+    "请求失败，请刷新后重试。",
+  ],
+  webviewFailed: [
+    "Unable to open the service page. Confirm Hoshimi is running and retry.",
+    "无法打开服务页面，请确认 Hoshimi 正在运行后重试。",
+  ],
+} as const;
+export type Key = keyof typeof copy;
+export type Translate = (key: Key) => string;
+export function language(initial: string) {
+  const locale = ref(initial);
+  const t: Translate = (key) =>
+    copy[key][locale.value.toLowerCase().startsWith("zh") ? 1 : 0];
+  return { locale, t };
+}
+export function problem(error: unknown): Key {
+  const text = error instanceof Error ? error.message : String(error);
+  const name = text.split(/[ :]/).at(-1) || "";
+  return Object.hasOwn(copy, name) ? (name as Key) : "requestFailed";
+}

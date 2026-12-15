@@ -1,0 +1,200 @@
+import { afterEach, expect, test } from "bun:test";
+import { gateway } from "../src/app/gateway";
+import type { Client } from "../src/shared/contracts";
+import { resource } from "../src/shared/resource";
+
+const ready = {
+  state: "ready",
+  autoStart: true,
+  port: 10600,
+  configuredPort: 10600,
+  issue: null,
+  restartRequired: false,
+};
+const unlocked = { authorized: true, baseUrl: "http://127.0.0.1:10600/v1" };
+const defaults: Record<string, unknown> = {
+  "service.status": ready,
+  "dashboard.overview": unlocked,
+  "dashboard.models": [{ id: "qwen" }],
+  "dashboard.channels": [],
+  "login.providers": ["openrouter"],
+  "login.poll": { state: "idle" },
+  "dashboard.usage": { calls: 3 },
+};
+const dispose: Array<() => void> = [];
+afterEach(() => {
+  for (const stop of dispose.splice(0)) stop();
+});
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function setup(overrides: Record<string, unknown> = {}) {
+  const responses = { ...defaults, ...overrides };
+  const actions: Array<[string, unknown]> = [];
+  const listen = new Map<string, (v: unknown) => void>();
+  const hook = (name: string) => (fn: (v: unknown) => void) => {
+    listen.set(name, fn);
+    return () => listen.delete(name);
+  };
+  const invoke = async (method: string, args?: unknown) => {
+    actions.push([method, args]);
+    const response = responses[method];
+    if (response instanceof Error) throw response;
+    return typeof response === "function" ? response(args) : response;
+  };
+  const client = {
+    call: invoke,
+    ready: () => {},
+    onBackend: hook("backend"),
+    onSettings: hook("settings"),
+    onLocale: hook("locale"),
+    patchSettings: (v: unknown) => invoke("patchSettings", v),
+    openSettings: (s: string) => invoke("openSettings", s),
+    openServiceWebview: (s: string) => invoke("openServiceWebview", s),
+  } as Client;
+  const panel = gateway(client, "en");
+  const close = panel.start();
+  dispose.push(close);
+  return {
+    actions,
+    listen,
+    panel,
+    close,
+    responses,
+    names: () => actions.map(([name]) => name),
+  };
+}
+
+test("a dashboard opens without navigation and only hands a live task ID to the child WebView", async () => {
+  const { panel, actions, names, responses } = setup({
+    "service.webview": { taskId: "srv-1" },
+  });
+  await tick();
+  expect(names()).toEqual([
+    "service.status",
+    "dashboard.overview",
+    "dashboard.models",
+  ]);
+  expect(panel.models.value?.[0]?.id).toBe("qwen");
+  await panel.open();
+  expect(actions.at(-1)).toEqual(["openServiceWebview", "srv-1"]);
+  responses.openServiceWebview = new Error("task gone");
+  await panel.open();
+  expect(panel.ui.error).toBe("webviewFailed");
+  await panel.agent();
+  expect(actions.at(-1)).toEqual(["openSettings", "agent"]);
+});
+
+test("the locked view keeps model access separate and forget discards cached data", async () => {
+  const { panel, names } = setup({
+    "dashboard.overview": { authorized: false },
+    "dashboard.unlock": unlocked,
+    "dashboard.forget": { authorized: false },
+  });
+  await tick();
+  expect(names()).not.toContain("dashboard.models");
+  await panel.access({ token: "session", remember: false });
+  expect(panel.models.value?.length).toBe(1);
+  await panel.access();
+  expect(panel.models.value).toBeNull();
+  expect(panel.overview.value?.authorized).toBe(false);
+});
+
+test("a transient startup failure recovers on automatic status and a new host drops cached data", async () => {
+  const { panel, responses, listen, close } = setup({
+    "service.status": new Error("unreachable"),
+  });
+  await tick();
+  expect(panel.ui.statusError).toBe("unreachable");
+  responses["service.status"] = ready;
+  await panel.refresh(false);
+  expect(panel.ui.statusError).toBeNull();
+  listen.get("locale")!("zh-CN");
+  expect(panel.t("models")).toBe("模型");
+  listen.get("backend")!({ state: "failed" });
+  expect(panel.ui.offline).toBe(true);
+  expect(panel.models.value).toBeNull();
+  listen.get("backend")!({ state: "active" });
+  await tick();
+  expect(panel.models.value?.length).toBe(1);
+  close();
+  expect(listen.size).toBe(0);
+});
+
+test("resume a pending authorization, then ignore the late poll after cancel", async () => {
+  const pending = {
+    state: "pending",
+    provider: "openrouter",
+    expiresAt: Date.now() / 1000 + 110,
+    deviceCode: "example",
+  };
+  const { panel, responses } = setup({
+    "login.poll": pending,
+    "login.cancel": { state: "cancelled" },
+  });
+  await tick();
+  panel.select("channels");
+  await tick();
+  expect(panel.login.current.deviceCode).toBe("example");
+  expect(panel.login.seconds).toBeGreaterThan(0);
+  let finish!: (value: unknown) => void;
+  responses["login.poll"] = new Promise((resolve) => (finish = resolve));
+  const polling = panel.login.call("poll");
+  await panel.login.call("cancel");
+  finish(pending);
+  await polling;
+  expect(panel.login.current).toEqual({ state: "cancelled" });
+});
+
+test("service configuration is separate from a Hoshimi settings patch", async () => {
+  const { panel, actions, names } = setup({
+    "dashboard.save": { checkUpdates: false, restartRequired: true },
+  });
+  await tick();
+  await panel.saveConnection(true, 65536);
+  expect(panel.ui.error).toBe("invalidPort");
+  expect(names()).not.toContain("patchSettings");
+  await panel.saveConnection(false, 6100);
+  expect(actions).toContainEqual([
+    "patchSettings",
+    { autoStart: false, port: 6100 },
+  ]);
+  await panel.save({ checkUpdates: false });
+  expect(actions).toContainEqual([
+    "dashboard.save",
+    { patch: { checkUpdates: false } },
+  ]);
+  expect(panel.settings.value?.restartRequired).toBe(true);
+});
+
+test("slow prior usage response and stale errors cannot restore an older view", async () => {
+  let finish!: (v: number) => void;
+  let fail!: (v: Error) => void;
+  const first = new Promise<number>((resolve) => (finish = resolve));
+  const earlier = new Promise<number>((_, reject) => (fail = reject));
+  const reads = [first, earlier, Promise.resolve(17)];
+  const rows = resource(() => reads.shift()!);
+  const a = rows.read();
+  const b = rows.read();
+  await rows.read();
+  finish(3);
+  fail(new Error("unauthorized"));
+  await Promise.all([a, b]);
+  expect(rows.value).toBe(17);
+  expect(rows.error).toBeNull();
+  expect(rows.busy).toBe(false);
+});
+
+test("stopping while a previous refresh is in flight keeps the page stopped", async () => {
+  const stopped = { ...ready, port: null, state: "stopped" };
+  let finish!: (v: unknown) => void;
+  const { panel, responses } = setup({
+    "service.status": new Promise((resolve) => (finish = resolve)),
+    "service.stop": stopped,
+  });
+  responses["service.status"] = stopped;
+  await panel.service("stop");
+  finish(ready);
+  await tick();
+  expect(panel.ui.service?.state).toBe("stopped");
+  expect(panel.overview.value).toBeNull();
+});
