@@ -1,0 +1,2 @@
+hanafubuki-extension==0.4.52
+hoshimi==0.6.39

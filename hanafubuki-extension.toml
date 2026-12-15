@@ -1,0 +1,45 @@
+schema = 1
+id = "io.github.licyk.hoshimi"
+name = "Hoshimi"
+version = "0.1.0"
+publisher = "licyk"
+license = "GPL-3.0-only"
+description = { en = "Manage a local Hoshimi model API for applications and Hanafubuki Agent.", zh = "管理本地 Hoshimi 服务，为应用和 Hanafubuki Agent 提供模型接口。" }
+
+[engines]
+hanafubuki = ">=0.4.52, <0.5"
+api = 2
+
+[update]
+url = "https://github.com/licyk/hanafubuki-ext-hoshimi/releases/latest/download/latest.json"
+
+[backend]
+python = "backend/main.py"
+requirements = "requirements.txt"
+
+[permissions]
+processes = true
+# The service API is loopback only. Other entries open provider sign-in pages in the system browser.
+network = [
+  "127.0.0.1", "accounts.google.com", "auth.openai.com", "openrouter.ai", "claude.ai",
+  "github.com", "account.minimax.cn", "auth.kimi.com", "www.kimi.com", "kimi.com",
+  "auth.meta.com", "www.meta.com", "meta.com", "auth.x.ai", "accounts.x.ai", "x.ai",
+  "radius.pi.dev", "pi.dev", "kilo.ai", "*.kilo.ai", "cline.bot", "*.cline.bot", "*.workos.com",
+  "*.authkit.app", "codebuddy.cn", "*.codebuddy.cn", "workbuddy.ai", "*.workbuddy.ai",
+  "zcode.z.ai", "bigmodel.cn", "*.bigmodel.cn", "z.ai", "qoder.com", "qoder.cn", "qoder.com.cn",
+  "codearts.huaweicloud.com", "www.trae.cn", "lobsterai.youdao.com", "xiaohuanxiong.com",
+  "ourfreemodel.beichenapi.com"
+]
+
+[contributes]
+settings = "schemas/settings.json"
+
+[[contributes.ui]]
+slot = "pages"
+id = "gateway"
+kind = "frame"
+home = true
+title = "Hoshimi"
+icon = { lucide = "network" }
+entry = "ui/gateway/index.html"
+requiresBackend = "placeholder"

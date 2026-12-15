@@ -1,0 +1,42 @@
+[
+  {
+    "key": "autoStart",
+    "kind": "boolean",
+    "label": {
+      "kind": "literal",
+      "text": {
+        "en": "Start the model API automatically",
+        "zh": "自动启动模型 API"
+      }
+    },
+    "default": true,
+    "help": {
+      "kind": "literal",
+      "text": {
+        "en": "Start Hoshimi when the extension starts. Leaving the panel keeps the API running.",
+        "zh": "扩展启动时开启 Hoshimi。离开管理面板后，API 会继续运行。"
+      }
+    }
+  },
+  {
+    "key": "port",
+    "kind": "number",
+    "label": {
+      "kind": "literal",
+      "text": {
+        "en": "Local port",
+        "zh": "本机端口"
+      }
+    },
+    "min": 1,
+    "max": 65535,
+    "default": 10600,
+    "help": {
+      "kind": "literal",
+      "text": {
+        "en": "Hoshimi listens on 127.0.0.1. Restart the service to use a new port.",
+        "zh": "Hoshimi 仅监听 127.0.0.1。修改端口后重启服务生效。"
+      }
+    }
+  }
+]
