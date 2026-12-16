@@ -7,7 +7,7 @@ license = "GPL-3.0-only"
 description = { en = "Manage a local Hoshimi model API for applications and Hanafubuki Agent.", zh = "管理本地 Hoshimi 服务，为应用和 Hanafubuki Agent 提供模型接口。" }
 
 [engines]
-hanafubuki = ">=0.4.52, <0.5"
+hanafubuki = ">=0.4.55, <0.5"
 api = 2
 
 [update]

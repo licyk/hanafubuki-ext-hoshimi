@@ -2,7 +2,7 @@
 
 [中文](#中文) · [Latest release](https://github.com/licyk/hanafubuki-ext-hoshimi/releases/latest) · [Hoshimi](https://github.com/licyk/Hoshimi)
 
-Install the ZIP in Hanafubuki 0.4.54 or later in the 0.4 series and enable the extension. One local gateway serves all workspaces and external clients. On first use, allow time for the host to install Hoshimi 0.6.39 and its WebUI. By default, the backend starts the service and registers **Hoshimi** with the built-in Agent as soon as the gateway is healthy. You can select a model without opening the dashboard. Open **Hoshimi** on Home for management.
+Install the ZIP in Hanafubuki 0.4.55 or later in the 0.4 series and enable the extension. One local gateway serves all workspaces and external clients. On first use, allow time for the host to install Hoshimi 0.6.39 and its WebUI. By default, the backend starts the service and registers **Hoshimi** with the built-in Agent as soon as the gateway is healthy. You can select a model without opening the dashboard. Open **Hoshimi** on Home for management.
 
 - **Dashboard** shows the active API address, model IDs and capabilities, channel health, masked account status and usage for today or seven days. Adjust the default model, update checks and statistics retention. Refresh or retry individual sections. Large catalogs can exceed the panel's 512 KiB management response limit. Open the full WebUI for those details.
 - **Sign in** from Channels. The system browser handles provider consent. Follow the device code or manual prompt shown for your provider. Reopen the dashboard to resume a pending exchange. Cancel there to end it. Hoshimi owns provider credentials, callbacks and refresh. The extension asks the host to open sign-in links only for the declared domains.
@@ -31,7 +31,7 @@ Copy the base URL shown by the dashboard, normally `http://127.0.0.1:10600/v1`. 
 
 ## 中文
 
-在 Hanafubuki 0.4.54 及以上的 0.4 系列版本中安装发行 ZIP 并启用。整个应用共用一份本地 API 服务，无需创建实例。首次启用时，宿主会安装 Hoshimi 0.6.39 及其 WebUI。服务就绪后默认自动注册到内置 Agent，可直接选择模型。需要管理服务时从首页打开 **Hoshimi**。
+在 Hanafubuki 0.4.55 及以上的 0.4 系列版本中安装发行 ZIP 并启用。整个应用共用一份本地 API 服务，无需创建实例。首次启用时，宿主会安装 Hoshimi 0.6.39 及其 WebUI。服务就绪后默认自动注册到内置 Agent，可直接选择模型。需要管理服务时从首页打开 **Hoshimi**。
 
 1. **服务与面板**。默认随扩展启动，仅监听 `127.0.0.1:10600`。在扩展设置或面板关闭自动启动、调整端口，端口变更后重启生效。端口冲突时选择其他可用端口。启动失败时检查扩展依赖与进程权限。
 2. **渠道与用量**。在渠道页添加或重新授权账号，在系统浏览器确认授权，按提示输入设备码或回调信息。重新进入渠道页可继续待处理的授权，也可取消。上游账号和令牌由 Hoshimi 保存并续期。面板显示脱敏状态、模型能力、今日或七天用量，支持调整默认模型、更新检查及统计保留天数。
