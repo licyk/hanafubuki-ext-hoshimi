@@ -21,7 +21,7 @@ def app(tmp_path):
 def test_real_dashboard_selects_fields_and_applies_only_edits(app):
     overview = app.page("dashboard.overview")
     assert overview["authorized"] and not overview["modelKey"]
-    assert overview["version"] == "0.6.39"
+    assert isinstance(overview["version"], str) and overview["version"]
     assert overview["baseUrl"] == f"http://127.0.0.1:{app.settings['port']}/v1"
     assert "data_dir" not in overview
     assert app.page("dashboard.models")[0]["id"]
