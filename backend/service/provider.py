@@ -22,10 +22,12 @@ class Provider:
         self._lock = threading.Lock()
         self._binding: tuple[str, AgentProviderProtocol] | None = None
         self._failed = False
+        self._process: Process | None = None
 
     def sync(self, process: Process | None, *, retry: bool = False) -> None:
         if not process:
             return
+        self._process = process
         with self._lock:
             # A settings event can race the initial health check. Bind only
             # the latest settings, and let the host revoke terminated tasks.
@@ -56,6 +58,12 @@ class Provider:
                 self._failed = True
 
     def status(self, *, ready: bool, refresh: bool = False) -> AgentProviderResult:
+        if ready and self._failed:
+            # A failed reply is one attempt's answer, not a state to keep: an
+            # Agent or service that could not take the bind then can take it
+            # now, so the read tries the bind again instead of reporting the
+            # failure until the user presses Retry.
+            self.sync(self._process, retry=True)
         if not ready or not self._failed:
             try:
                 return self.host.agent_provider(

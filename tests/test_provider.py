@@ -84,3 +84,31 @@ def test_opt_out_releases_a_reserved_task_even_if_publication_failed(tmp_path):
         assert host.page("service.webview") == {"taskId": "process-0"}
     finally:
         host.close()
+
+
+def test_a_failed_bind_is_retried_by_the_next_status_read(tmp_path):
+    """A reply that failed is one attempt's answer, not a state to keep.
+
+    The host answers `failed` when the Agent could not take the bind or its
+    model discovery timed out. A panel that only reads `service.status` must
+    recover by itself once the host is ready, without pressing Retry.
+    """
+    host = LocalHost(tmp_path, automatic=False)
+    try:
+        host.provider_error = True
+        host.backend.activate(host)
+        host.page("service.start")
+        status = host.wait()
+        deadline = time.monotonic() + 5
+        while status["provider"]["state"] != "failed" and time.monotonic() < deadline:
+            time.sleep(0.02)
+            status = host.wait()
+        assert status["provider"]["state"] == "failed"
+        bindings = len(host.bindings)
+        # The host can take the bind now; the ordinary status read asks again.
+        host.provider_error = False
+        status = host.wait()
+        assert status["provider"]["state"] == "connected"
+        assert len(host.bindings) == bindings + 1
+    finally:
+        host.close()
