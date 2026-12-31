@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from hanafubuki_extension import Host, RpcError
+from hanafubuki_sdk import HostClient
 from service.transport import GatewayError, request
 
-ENTRY = ("gateway", "management")
+ENTRY = "gateway-management"
 
 
 class ManagementKey:
-    def __init__(self, host: Host) -> None:
+    def __init__(self, host: HostClient) -> None:
         self.host = host
         self.secret = ""
         self.loaded = False
@@ -23,9 +23,9 @@ class ManagementKey:
             return
         self.loaded = True
         try:
-            self.secret = self.host.credentials_get(*ENTRY) or ""
+            self.secret = self.host.credentials_get(ENTRY) or ""
             self.saved = bool(self.secret)
-        except RpcError:
+        except RuntimeError:
             self.unavailable = True
 
     def verify(self, port: int, token: Any, remember: bool) -> None:
@@ -39,12 +39,12 @@ class ManagementKey:
         self.loaded = True
         try:
             if remember:
-                self.host.credentials_set(*ENTRY, token)
+                self.host.credentials_set(ENTRY, token)
                 self.unavailable = False
             elif self.saved:
-                self.host.credentials_delete(*ENTRY)
+                self.host.credentials_delete(ENTRY)
             self.saved = remember
-        except RpcError:
+        except RuntimeError:
             self.saved = False
             self.unavailable = True
 
@@ -52,8 +52,8 @@ class ManagementKey:
         self.secret = ""
         self.loaded = True
         try:
-            self.host.credentials_delete(*ENTRY)
+            self.host.credentials_delete(ENTRY)
             self.unavailable = False
-        except RpcError:
+        except RuntimeError:
             self.unavailable = True
         self.saved = False

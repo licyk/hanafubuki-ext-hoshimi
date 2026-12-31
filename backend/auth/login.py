@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
-from hanafubuki_extension import RpcError
 from service.dashboard import Dashboard
 from service.transport import GatewayError, request
 
@@ -96,13 +95,13 @@ class Login:
             body["account_id"] = entry[1]
         task = self.dashboard.runtime.live().task
         try:
-            flow = self.host.auth_begin(loopback=False)["flowId"]
-        except RpcError:
+            flow = self.host.auth_begin(loopback=False)["id"]
+        except RuntimeError:
             raise GatewayError("browserUnavailable") from None
         try:
             session = self.post("start", body)
         except GatewayError:
-            with suppress(RpcError):
+            with suppress(RuntimeError):
                 self.host.auth_end(flow)
             raise
         attempt = Attempt(flow, session["id"], task, provider, time.time() + 660)
@@ -126,8 +125,8 @@ class Login:
         url = session.get("login_url")
         if url and (reopen or url != attempt.opened):
             try:
-                self.host.auth_open(attempt.flow, url)
-            except RpcError:
+                self.host.auth_open(url)
+            except RuntimeError:
                 self.finish(cancel=True)
                 raise GatewayError("browserUnavailable") from None
             attempt.opened = url
@@ -165,5 +164,5 @@ class Login:
             with suppress(GatewayError):
                 if self.dashboard.runtime.live().task == attempt.task:
                     self.post("cancel?" + urlencode({"session_id": attempt.session}))
-        with suppress(RpcError):
+        with suppress(RuntimeError):
             self.host.auth_end(attempt.flow)

@@ -1,11 +1,117 @@
-"""Start the package as a Hanafubuki Kardia process guest."""
+"""Start the authenticated v2 loopback supervisor."""
 
+from __future__ import annotations
+
+import hmac
+import json
+import signal
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
 
 sys.dont_write_bytecode = True
 
-from hanafubuki_extension import run_guest  # noqa: E402
+from hanafubuki_sdk import ExtensionApp, HostClient  # noqa: E402
 from protocol.backend import Backend  # noqa: E402
+from service.transport import GatewayError  # noqa: E402
+
+ORIGINS = {"http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+
+
+class GatewayApp(ExtensionApp):
+    def __init__(self, host: HostClient | None = None) -> None:
+        super().__init__(host)
+        self.backend = Backend(self.host, Path(self.host.data_dir))
+
+    def create_server(self, port: int | None = None) -> ThreadingHTTPServer:
+        app = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def reply(self, status: int, value: Any) -> None:
+                raw = json.dumps(value).encode("utf-8")
+                self.send_response(status)
+                origin = self.headers.get("Origin")
+                if origin in ORIGINS:
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                    self.send_header("Vary", "Origin")
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def allowed(self) -> bool:
+                origin = self.headers.get("Origin")
+                token = self.headers.get("Authorization", "")
+                return (
+                    (origin is None or origin in ORIGINS)
+                    and bool(app.host.host_token)
+                    and hmac.compare_digest(
+                        token.encode(), ("Bearer " + app.host.host_token).encode()
+                    )
+                )
+
+            def do_OPTIONS(self) -> None:
+                self.reply(204 if self.headers.get("Origin") in ORIGINS else 403, {})
+
+            def do_GET(self) -> None:
+                if self.path == "/health":
+                    self.reply(200, {"ok": True, "extensionId": app.host.ext_id})
+                else:
+                    self.reply(404, {"error": "unknownAction"})
+
+            def do_POST(self) -> None:
+                if not self.allowed():
+                    self.reply(401, {"error": "unauthorized"})
+                    return
+                if self.path != "/rpc":
+                    self.reply(404, {"error": "unknownAction"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 1 <= length <= 65536:
+                        raise ValueError()
+                    self.connection.settimeout(10)
+                    body = json.loads(self.rfile.read(length))
+                    method = body["method"]
+                    if not isinstance(method, str):
+                        raise ValueError()
+                    value = app.backend.call(method, body.get("payload"))
+                except GatewayError as error:
+                    self.reply(400, {"error": str(error)})
+                    return
+                except (ValueError, KeyError, TypeError, OSError):
+                    self.reply(400, {"error": "invalidRequest"})
+                    return
+                except Exception:
+                    self.reply(500, {"error": "requestFailed"})
+                    return
+                self.reply(200, {"result": value})
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        return ThreadingHTTPServer(("127.0.0.1", self.host.port if port is None else port), Handler)
+
+    def run(self, port: int | None = None) -> None:
+        server = self.create_server(port)
+
+        def stop(*_: Any) -> None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, stop)
+        self.backend.activate()
+        try:
+            server.serve_forever()
+        finally:
+            self.backend.deactivate()
+            server.server_close()
+
 
 if __name__ == "__main__":
-    run_guest(Backend())
+    GatewayApp().run()

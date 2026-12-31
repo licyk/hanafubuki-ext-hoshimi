@@ -2,7 +2,6 @@ import json
 import secrets
 
 import pytest
-from hanafubuki_extension import RpcError
 from live_host import LocalHost
 from service.transport import GatewayError, request
 
@@ -11,7 +10,7 @@ from service.transport import GatewayError, request
 def app(tmp_path):
     host = LocalHost(tmp_path)
     try:
-        host.backend.activate(host)
+        host.backend.activate()
         host.wait()
         yield host
     finally:
@@ -46,7 +45,7 @@ def test_real_dashboard_selects_fields_and_applies_only_edits(app):
     app.page("dashboard.save", patch=changes)
     assert app.patches == []
     for patch in ({"access_token": "other"}, {"statsKeepDays": 0}, {"host": "0.0.0.0"}):
-        with pytest.raises(RpcError, match="invalidRequest"):
+        with pytest.raises(GatewayError, match="invalidRequest"):
             app.page("dashboard.save", patch=patch)
     assert not app.patches
     app.page("service.restart")
@@ -63,7 +62,7 @@ def test_management_and_model_keys_are_independent_and_redacted(app):
     assert locked["managementKey"] and not locked["authorized"]
     assert app.page("service.status")["state"] == "ready"
     assert request(app, port, "/v1/models")["object"] == "list"
-    with pytest.raises(RpcError, match="unauthorized"):
+    with pytest.raises(GatewayError, match="unauthorized"):
         app.page("dashboard.unlock", token=model, remember=True)
     assert not app.entries
     opened = app.page("dashboard.unlock", token=admin, remember=True)
@@ -112,6 +111,6 @@ def test_no_keyring_uses_session_only_and_forget_revokes_access(app):
     assert result["authorized"] and not result["saved"] and result["keyringUnavailable"]
     assert app.page("dashboard.settings")
     assert not app.page("dashboard.forget")["authorized"]
-    with pytest.raises(RpcError, match="unauthorized"):
+    with pytest.raises(GatewayError, match="unauthorized"):
         app.page("dashboard.channels")
     assert not app.entries

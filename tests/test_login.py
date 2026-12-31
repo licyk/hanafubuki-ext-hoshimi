@@ -6,14 +6,14 @@ from urllib.parse import urlparse
 
 import httpx
 import pytest
-from hanafubuki_extension import RpcError
 from live_host import LocalHost
+from service.transport import GatewayError
 
 
 def test_hoshimi_starts_the_callback_and_host_opens_the_provider_only_on_request(tmp_path):
     app = LocalHost(tmp_path)
     try:
-        app.backend.activate(app)
+        app.backend.activate()
         app.wait()
         assert "openrouter" in app.page("login.providers")
         pending = app.page("login.start", provider="openrouter")
@@ -51,7 +51,9 @@ def session(tmp_path):
     from service.runtime import Process
 
     host = LocalHost(tmp_path, automatic=False)
-    host.backend.runtime.process = Process("test", 10600, time.monotonic(), bound=True, ready=True)
+    host.backend.runtime.process = Process(
+        "test", host.settings["port"], time.monotonic(), bound=True, ready=True
+    )
     host.client.close()
     fixture = {
         "id": "local-attempt",
@@ -93,6 +95,7 @@ def session(tmp_path):
         return httpx.Response(200, json=fixture)
 
     host.client = httpx.Client(transport=httpx.MockTransport(answer))
+    host.use_mock = True
     try:
         yield host, fixture, sent
     finally:
@@ -104,13 +107,13 @@ def test_device_codes_and_reauthorization_do_not_expose_account_ids_or_private_e
     channel = host.page("dashboard.channels")[0]
     assert all(key not in json.dumps(channel) for key in ("private-", "alice@"))
     ref = channel["accounts"][0]["ref"]
-    with pytest.raises(RpcError, match="unknownAccount"):
+    with pytest.raises(GatewayError, match="unknownAccount"):
         host.page("login.start", provider="sample", account="private-account-id")
     pending = host.page("login.start", provider="sample", account=ref)
     assert sent == [("start", {"provider": "sample", "account_id": "private-account-id"})]
     assert "state=private" not in json.dumps(pending)
     assert pending["deviceCode"] == "ABC-DE"
-    with pytest.raises(RpcError, match="loginBusy"):
+    with pytest.raises(GatewayError, match="loginBusy"):
         host.page("login.start", provider="sample")
     fixture["status"] = "failed"
     assert host.page("login.poll") == {
@@ -126,7 +129,7 @@ def test_device_codes_and_reauthorization_do_not_expose_account_ids_or_private_e
 def test_manual_submissions_stay_out_of_status(session, kind):
     host, fixture, sent = session
     host.page("login.start", provider="sample")
-    with pytest.raises(RpcError, match="inputRequired"):
+    with pytest.raises(GatewayError, match="inputRequired"):
         host.page("login.input", value="sample-sensitive")
     fixture["waiting_for"] = kind
     assert host.page("login.poll")["waitingFor"] == kind
@@ -145,6 +148,6 @@ def test_timeout_and_failed_browser_handoff_close_both_sides(session):
     assert host.page("login.poll") == {"state": "expired"}
     assert sent[-1] == ("cancel", {}) and not host.flows
     host.denied = True
-    with pytest.raises(RpcError, match="browserUnavailable"):
+    with pytest.raises(GatewayError, match="browserUnavailable"):
         host.page("login.start", provider="sample")
     assert sent[-1] == ("cancel", {}) and not host.flows
