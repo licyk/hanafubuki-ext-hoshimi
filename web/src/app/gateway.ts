@@ -57,6 +57,8 @@ export function gateway(client: Client, initial: string) {
   let openEpoch = 0;
 
   function cancelOpenIntent() {
+    // A user action also wins over a cold-open intent delivered later.
+    receivedOpenIntent = true;
     pendingOpen = false;
     openEpoch++;
   }

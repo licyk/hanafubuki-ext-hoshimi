@@ -312,3 +312,16 @@ test("unmount suppresses stale live-task response and manual opening coalesces w
   await tick();
   expect(names()).not.toContain("openServiceWebview");
 });
+
+
+test("a delayed cold-open message cannot steal a dashboard the user already started using", async () => {
+  const { panel, names, listen } = setup({
+    "service.webview": { taskId: "late-intent" },
+  });
+  await tick();
+  panel.select("usage");
+  listen.get("openWebuiTab")!(undefined);
+  await tick();
+  expect(names()).not.toContain("openServiceWebview");
+  expect(panel.ui.tab).toBe("usage");
+});
