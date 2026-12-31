@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onScopeDispose } from "vue";
-import * as frame from "@hanafubuki/extension-sdk/frame";
-import { BaseTabs, InfoBar, LoadingState } from "@hanafubuki/extension-sdk/ui";
+import type { ExtensionApi } from "@hanafubuki/extension-sdk";
+import { backendClient } from "./client";
+import { BaseTabs, InfoBar, LoadingState } from "../shared/host-ui";
 import { gateway, type Tab } from "./gateway";
 import ServiceHeader from "../features/overview/ServiceHeader.vue";
 import AgentProvider from "../features/connection/AgentProvider.vue";
@@ -13,7 +14,8 @@ import Settings from "../features/settings/Settings.vue";
 import ServiceOptions from "../features/settings/ServiceOptions.vue";
 import ResultPanel from "../shared/ResultPanel.vue";
 import { problem } from "../shared/i18n";
-const page = gateway(frame, frame.locale() ?? navigator.language);
+const { api } = defineProps<{ api: ExtensionApi }>();
+const page = gateway(backendClient(api, async () => { await api.ui.openPage("service-ui"); }), document.documentElement.lang || navigator.language);
 const { ui, overview, t } = page;
 const tabs = computed(() => [
   { value: "models", label: t("models"), badge: page.models.value?.length },
@@ -34,7 +36,7 @@ const components = {
 onScopeDispose(page.start());
 </script>
 <template>
-  <main class="stack">
+  <main class="hf-hoshimi stack">
     <ServiceHeader :page="page" />
     <InfoBar v-if="ui.offline" severity="warning" :message="t('retryLater')" />
     <InfoBar

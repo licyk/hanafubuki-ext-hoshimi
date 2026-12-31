@@ -1,42 +1,23 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
-import { pages } from "./src/app/pages";
+import * as hostVue from "vue";
+import { hanafubukiExtension } from "@hanafubuki/extension-sdk/vite";
 
-const external: Record<string, string> = {
-  "@hanafubuki/extension-sdk/frame": "../../__hanafubuki/frame.js",
-  "@hanafubuki/extension-sdk/ui": "../../__hanafubuki/ui.js",
-  vue: "../../__hanafubuki/vue.js",
-};
-export default defineConfig(({ mode }) => {
-  const page = pages.find((entry) => entry === mode) ?? pages[0];
+// Released host imports the native ESM URL without an import map; use its
+// installed shared Vue runtime, not a second copy, even in production builds.
+function sharedRuntime(): Plugin {
+  const names = Object.keys(hostVue).filter(k => /^[A-Za-z_$][\w$]*$/.test(k) && k !== "default");
   return {
-    base: "./",
-    plugins: [
-      vue(),
-      {
-        name: "frame-entry",
-        transformIndexHtml: {
-          order: "pre",
-          handler(html) {
-            return html.replace("%PAGE%", page);
-          },
-        },
-      },
-    ],
-    build: {
-      outDir: "../ui/" + page,
-      emptyOutDir: true,
-      modulePreload: false,
-      assetsDir: "",
-      rollupOptions: {
-        external: Object.keys(external),
-        output: {
-          paths: external,
-          entryFileNames: "[name].js",
-          assetFileNames: "[name][extname]",
-          inlineDynamicImports: true,
-        },
-      },
+    name: "hoshimi-shared-host-runtime", enforce: "pre",
+    configResolved(config) { config.build.rollupOptions.external = () => false; },
+    resolveId(id) { return id === "vue" ? "\0hoshimi-host:vue" : undefined; },
+    load(id) {
+      if (id !== "\0hoshimi-host:vue") return;
+      return `const mod = globalThis.__hanafubukiRuntime?.vue;\nif (!mod) throw Error("Missing Hanafubuki Vue runtime");\nexport const { ${names.join(", ")} } = mod;\nexport default mod;`;
     },
   };
+}
+export default defineConfig({
+  plugins: [sharedRuntime(), vue(), hanafubukiExtension({ manifest: "../extension.json" }) as unknown as Plugin],
+  build: { outDir: "../dist", emptyOutDir: false },
 });

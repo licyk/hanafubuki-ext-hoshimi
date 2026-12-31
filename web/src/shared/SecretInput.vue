@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { BaseInput } from "@hanafubuki/extension-sdk/ui";
+import { BaseInput } from "./host-ui";
 import type { Translate } from "./i18n";
 defineProps<{ t: Translate }>();
 const value = defineModel<string>({ required: true });

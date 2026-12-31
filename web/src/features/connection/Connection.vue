@@ -5,7 +5,7 @@ import {
   InfoBar,
   StatusBadge,
   BaseSwitch,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import type { Overview } from "../../shared/contracts";
 import SecretInput from "../../shared/SecretInput.vue";

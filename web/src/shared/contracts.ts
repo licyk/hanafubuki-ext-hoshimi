@@ -1,16 +1,14 @@
-import type * as Frame from "@hanafubuki/extension-sdk/frame";
-export type Client = Pick<
-  typeof Frame,
-  | "call"
-  | "ready"
-  | "onBackend"
-  | "onLocale"
-  | "onSettings"
-  | "onOpenWebuiTab"
-  | "patchSettings"
-  | "openServiceWebview"
-  | "openSettings"
->;
+export interface Client {
+  call<T>(method: string, payload?: unknown): Promise<T>;
+  ready(): void;
+  onBackend(listener: (state: {state: string}) => void): () => void;
+  onLocale(listener: (locale: string) => void): () => void;
+  onSettings(listener: () => void): () => void;
+  onOpenWebuiTab(listener: () => void): () => void;
+  patchSettings(values: Record<string, unknown>): Promise<void>;
+  openServiceWebview(url: string): Promise<void>;
+  openSettings(section: string): Promise<void>;
+}
 export type Phase =
   | "ready"
   | "starting"

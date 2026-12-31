@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AsyncRegion, InfoBar } from "@hanafubuki/extension-sdk/ui";
+import { AsyncRegion, InfoBar } from "./host-ui";
 import type { Resource } from "./resource";
 import type { Translate } from "./i18n";
 defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { BaseInput, StatusBadge } from "@hanafubuki/extension-sdk/ui";
+import { BaseInput, StatusBadge } from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import CopyValue from "../../shared/CopyValue.vue";
 import ResultPanel from "../../shared/ResultPanel.vue";

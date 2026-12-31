@@ -5,7 +5,7 @@ import {
   SettingsRow,
   SettingsSwitch,
   BaseInput,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 const { page } = defineProps<{ page: Gateway }>();
 const { ui, t } = page;

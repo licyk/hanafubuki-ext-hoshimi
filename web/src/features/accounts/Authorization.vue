@@ -4,7 +4,7 @@ import {
   BaseDropdown,
   InfoBar,
   StatusBadge,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import SecretInput from "../../shared/SecretInput.vue";
 import CopyValue from "../../shared/CopyValue.vue";

@@ -68,9 +68,9 @@ function setup(overrides: Record<string, unknown> = {}) {
   };
 }
 
-test("a dashboard opens without navigation and only hands a live task ID to the child WebView", async () => {
+test("a dashboard opens without navigation and only hands a owned service URL to the child WebView", async () => {
   const { panel, actions, names, responses } = setup({
-    "service.webview": { taskId: "srv-1" },
+    "service.webview": { url: "srv-1" },
   });
   await tick();
   expect(names()).toEqual([
@@ -81,7 +81,7 @@ test("a dashboard opens without navigation and only hands a live task ID to the 
   expect(panel.models.value?.[0]?.id).toBe("qwen");
   await panel.open();
   expect(actions.at(-1)).toEqual(["openServiceWebview", "srv-1"]);
-  responses.openServiceWebview = new Error("task gone");
+  responses.openServiceWebview = new Error("service gone");
   await panel.open();
   expect(panel.ui.error).toBe("webviewFailed");
   await panel.agent();
@@ -243,7 +243,7 @@ test("model refresh also refreshes the visible catalog without a separate sign-i
 
 test("explicit global tab intent opens a ready service once; polling and duplicate intent do not repeat it", async () => {
   const { actions, names, panel, listen } = setup({
-    "service.webview": { taskId: "srv-tab" },
+    "service.webview": { url: "srv-tab" },
   });
   listen.get("openWebuiTab")!(undefined);
   await tick();
@@ -263,7 +263,7 @@ test("cold tab waits while service is starting, then opens only the live task", 
   await tick();
   expect(names()).not.toContain("service.webview");
   responses["service.status"] = ready;
-  responses["service.webview"] = { taskId: "new-task" };
+  responses["service.webview"] = { url: "new-task" };
   await panel.refresh(false);
   await tick();
   expect(actions).toContainEqual(["openServiceWebview", "new-task"]);
@@ -308,7 +308,7 @@ test("unmount suppresses stale live-task response and manual opening coalesces w
   await panel.open();
   expect(names().filter((name) => name === "service.webview")).toHaveLength(1);
   close();
-  finish({ taskId: "late" });
+  finish({ url: "late" });
   await tick();
   expect(names()).not.toContain("openServiceWebview");
 });
@@ -316,7 +316,7 @@ test("unmount suppresses stale live-task response and manual opening coalesces w
 
 test("a delayed cold-open message cannot steal a dashboard the user already started using", async () => {
   const { panel, names, listen } = setup({
-    "service.webview": { taskId: "late-intent" },
+    "service.webview": { url: "late-intent" },
   });
   await tick();
   panel.select("usage");

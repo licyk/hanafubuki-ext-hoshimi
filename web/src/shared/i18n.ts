@@ -1,6 +1,7 @@
 import { ref } from "vue";
 
 const copy = {
+  openBrowser: ["Open in browser", "在浏览器中打开"],
   gateway: ["Local model API", "本地模型 API"],
   ready: ["Running", "运行中"],
   starting: ["Starting", "启动中"],

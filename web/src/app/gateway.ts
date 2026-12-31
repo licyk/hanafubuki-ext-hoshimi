@@ -196,12 +196,12 @@ export function gateway(client: Client, initial: string) {
       const epoch = openEpoch;
       openInFlight = true;
       try {
-        const { taskId } = await client.call<{ taskId: string }>(
+        const { url } = await client.call<{ url: string }>(
           "service.webview",
         );
         if (disposed || epoch !== openEpoch) return;
         try {
-          await client.openServiceWebview(taskId);
+          await client.openServiceWebview(url);
         } catch {
           if (!disposed && epoch === openEpoch) ui.error = "webviewFailed";
         }

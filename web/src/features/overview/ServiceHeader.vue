@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { StatusBadge, RefreshButton } from "@hanafubuki/extension-sdk/ui";
+import { StatusBadge, RefreshButton } from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 const { page } = defineProps<{ page: Gateway }>();
 const { t, ui } = page;

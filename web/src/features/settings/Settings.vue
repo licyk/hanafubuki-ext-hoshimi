@@ -7,7 +7,7 @@ import {
   InfoBar,
   BaseInput,
   BaseDropdown,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import ResultPanel from "../../shared/ResultPanel.vue";
 import ServiceOptions from "./ServiceOptions.vue";
 import type { Gateway } from "../../app/gateway";

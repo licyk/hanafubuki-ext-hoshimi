@@ -6,7 +6,7 @@ import {
   StatusBadge,
   InfoBar,
   type StatusTone,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import type { Service } from "../../shared/contracts";
 import type { Key } from "../../shared/i18n";

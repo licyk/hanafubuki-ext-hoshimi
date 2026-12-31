@@ -1,0 +1,28 @@
+{
+  "$schema": "./web/node_modules/@hanafubuki/extension-sdk/schemas/extension.schema.json",
+  "id": "io.github.licyk.hoshimi",
+  "name": "Hoshimi",
+  "version": "0.2.0",
+  "author": "licyk",
+  "license": "GPL-3.0-only",
+  "description": {
+    "en": "Manage a local Hoshimi model API for applications and Hanafubuki Agent.",
+    "zh": "在本机运行 Hoshimi，为应用程序和 Hanafubuki Agent 提供模型接口。"
+  },
+  "engines": {
+    "hanafubuki": ">=0.5.0"
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "style": "dist/style.css"
+  },
+  "backend": {
+    "runtime": "python",
+    "entry": "backend/main.py",
+    "requirements": "requirements.txt",
+    "sdWebuiAllInOne": false
+  },
+  "update": {
+    "url": "https://github.com/licyk/hanafubuki-ext-hoshimi/releases/latest/download/latest.json"
+  }
+}

@@ -4,7 +4,7 @@ import {
   BaseTabs,
   DescriptionList,
   RefreshButton,
-} from "@hanafubuki/extension-sdk/ui";
+} from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import ResultPanel from "../../shared/ResultPanel.vue";
 const { page } = defineProps<{ page: Gateway }>();

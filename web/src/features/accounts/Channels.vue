@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { BaseInput, BaseTabs, StatusBadge } from "@hanafubuki/extension-sdk/ui";
+import { BaseInput, BaseTabs, StatusBadge } from "../../shared/host-ui";
 import type { Gateway } from "../../app/gateway";
 import type { Channel } from "../../shared/contracts";
 import Authorization from "./Authorization.vue";
