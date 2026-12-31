@@ -30,6 +30,7 @@ class Provider:
         self._base: str | None = None
         self._disabled_by_extension = False
         self._count: int | None = None
+        self._catalog_error: str | None = None
         try:
             value = json.loads(self.record.read_text(encoding="utf-8"))
             if isinstance(value.get("id"), str):
@@ -138,9 +139,30 @@ class Provider:
                 self._disabled_by_extension = not wanted
                 self._save()
                 self._count = None
+                self._catalog_error = None
                 self._failed = False
+                if wanted and desired["enabled"]:
+                    self._refresh_catalog()
             except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                 self._failed = True
+
+    def _refresh_catalog(self) -> None:
+        self._catalog_error = None
+        self._count = None
+        try:
+            catalog = self.host.agent_provider_models({"providerIds": [self._id]})
+            selected = next((entry for entry in catalog if entry["providerId"] == self._id), None)
+            if selected is None or selected.get("error"):
+                detail = str(selected.get("error", "")) if selected else ""
+                self._catalog_error = (
+                    "unauthorized"
+                    if "401" in detail or "unauthorized" in detail.lower()
+                    else "failed"
+                )
+                return
+            self._count = len(selected["models"])
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+            self._catalog_error = "failed"
 
     def status(self, *, ready: bool, refresh: bool = False) -> dict[str, Any]:
         with self._lock:
@@ -168,14 +190,10 @@ class Provider:
                     return result
                 result["state"] = "ready"
                 if refresh:
-                    catalog = self.host.agent_provider_models({"providerIds": [self._id]})
-                    selected = next(
-                        (entry for entry in catalog if entry["providerId"] == self._id), None
-                    )
-                    if selected is None or selected.get("error"):
-                        result["state"] = "failed"
-                        return result
-                    self._count = len(selected["models"])
+                    self._refresh_catalog()
+                if self._catalog_error:
+                    result["state"] = self._catalog_error
+                    return result
                 if self._count is not None:
                     result["state"] = "connected" if self._count else "noModels"
                     result["modelCount"] = self._count

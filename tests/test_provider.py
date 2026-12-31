@@ -14,7 +14,8 @@ def test_ready_bind_without_a_frame_and_live_protocol_change(tmp_path):
         assert host.bindings[0]["protocol"] == "responses"
         status = host.wait()
         assert status["autoRegister"] and status["agentProtocol"] == "responses"
-        assert status["provider"]["state"] == "ready"
+        assert status["provider"]["state"] == "connected"
+        assert host.refreshes == 1
         host.change(autoStart=False)
         assert len(host.bindings) == 1
         # The Agent model credential and user headers must survive local protocol changes.
