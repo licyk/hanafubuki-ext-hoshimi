@@ -51,6 +51,30 @@ export function gateway(client: Client, initial: string) {
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
+  let receivedOpenIntent = false;
+  let pendingOpen = false;
+  let openInFlight = false;
+  let openEpoch = 0;
+
+  function cancelOpenIntent() {
+    pendingOpen = false;
+    openEpoch++;
+  }
+  function considerOpen() {
+    if (!pendingOpen || disposed || ui.offline || !ui.service) return;
+    if (ui.service.state === "ready") {
+      pendingOpen = false;
+      void open(true);
+    } else if (!["starting", "restarting"].includes(ui.service.state)) {
+      cancelOpenIntent();
+    }
+  }
+  function requestOpen() {
+    if (receivedOpenIntent || disposed) return;
+    receivedOpenIntent = true;
+    pendingOpen = true;
+    considerOpen();
+  }
 
   function clear() {
     overview.set(null);
@@ -77,6 +101,8 @@ export function gateway(client: Client, initial: string) {
       ui.service?.state === "ready" && ui.service.port === next.port;
     ui.service = next;
     if (!wasReady || next.state !== "ready") clear();
+    if (next.state !== "ready" && openInFlight) cancelOpenIntent();
+    considerOpen();
     if (next.state !== "ready") return;
     if (force || !wasReady || !overview.value) {
       await overview.read();
@@ -98,7 +124,10 @@ export function gateway(client: Client, initial: string) {
       ui.statusError = null;
       await applyStatus(next, force);
     } catch (error) {
-      if (requested === generation) ui.statusError = problem(error);
+      if (requested === generation) {
+        cancelOpenIntent();
+        ui.statusError = problem(error);
+      }
     } finally {
       if (requested === generation) {
         ui.refreshing = false;
@@ -110,7 +139,8 @@ export function gateway(client: Client, initial: string) {
     }
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, preserveIntent = false) {
+    if (!preserveIntent) cancelOpenIntent();
     if (ui.busy) return;
     ui.error = null;
     ui.notice = null;
@@ -158,17 +188,25 @@ export function gateway(client: Client, initial: string) {
       await refresh(false);
     });
   }
-  function open() {
+  function open(fromIntent = false) {
+    if (openInFlight) return;
     return run(async () => {
-      const { taskId } = await client.call<{ taskId: string }>(
-        "service.webview",
-      );
+      const epoch = openEpoch;
+      openInFlight = true;
       try {
-        await client.openServiceWebview(taskId);
-      } catch {
-        ui.error = "webviewFailed";
+        const { taskId } = await client.call<{ taskId: string }>(
+          "service.webview",
+        );
+        if (disposed || epoch !== openEpoch) return;
+        try {
+          await client.openServiceWebview(taskId);
+        } catch {
+          if (!disposed && epoch === openEpoch) ui.error = "webviewFailed";
+        }
+      } finally {
+        openInFlight = false;
       }
-    });
+    }, fromIntent);
   }
   function access(input?: { token: string; remember: boolean }) {
     return run(async () => {
@@ -196,11 +234,13 @@ export function gateway(client: Client, initial: string) {
     });
   }
   function select(tab: Tab) {
+    cancelOpenIntent();
     ui.tab = tab;
     ui.notice = null;
     void loadTab(tab === "usage");
   }
   function setRange(range: "day" | "7d") {
+    cancelOpenIntent();
     ui.range = range;
     void usage.read();
   }
@@ -214,6 +254,7 @@ export function gateway(client: Client, initial: string) {
             void refresh();
           }
         } else {
+          if (status.state !== "starting") cancelOpenIntent();
           generation++;
           clearTimeout(timer);
           clear();
@@ -224,11 +265,13 @@ export function gateway(client: Client, initial: string) {
         }
       }),
       client.onSettings(() => void refresh(false)),
+      client.onOpenWebuiTab(requestOpen),
     ];
     client.ready();
     void refresh();
     return () => {
       disposed = true;
+      cancelOpenIntent();
       generation++;
       clearTimeout(timer);
       clear();
@@ -247,7 +290,10 @@ export function gateway(client: Client, initial: string) {
     settings,
     login,
     start,
-    refresh,
+    refresh: (force = true) => {
+      if (force) cancelOpenIntent();
+      return refresh(force);
+    },
     saveProvider,
     service: (action: "start" | "stop" | "restart") =>
       updateService("service." + action, true),
@@ -256,7 +302,7 @@ export function gateway(client: Client, initial: string) {
     refreshModels: () =>
       updateService("provider.refresh", true, "modelsRefreshed"),
     retryProvider: () => updateService("provider.retry", false, "connectionOk"),
-    open,
+    open: () => open(),
     access,
     select,
     setRange,

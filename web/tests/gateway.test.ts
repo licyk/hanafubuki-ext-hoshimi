@@ -49,6 +49,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     ready: () => {},
     onBackend: hook("backend"),
     onSettings: hook("settings"),
+    onOpenWebuiTab: hook("openWebuiTab"),
     onLocale: hook("locale"),
     patchSettings: (v: unknown) => invoke("patchSettings", v),
     openSettings: (s: string) => invoke("openSettings", s),
@@ -237,4 +238,77 @@ test("model refresh also refreshes the visible catalog without a separate sign-i
     "dashboard.models",
     "service.status",
   ]);
+});
+
+
+test("explicit global tab intent opens a ready service once; polling and duplicate intent do not repeat it", async () => {
+  const { actions, names, panel, listen } = setup({
+    "service.webview": { taskId: "srv-tab" },
+  });
+  listen.get("openWebuiTab")!(undefined);
+  await tick();
+  expect(actions).toContainEqual(["openServiceWebview", "srv-tab"]);
+  expect(names().filter((name) => name === "service.webview")).toHaveLength(1);
+  listen.get("openWebuiTab")!(undefined);
+  await panel.refresh(false);
+  expect(names().filter((name) => name === "service.webview")).toHaveLength(1);
+  expect(names()).not.toContain("service.start");
+});
+
+test("cold tab waits while service is starting, then opens only the live task", async () => {
+  const { panel, actions, names, responses, listen } = setup({
+    "service.status": { ...ready, state: "starting", port: null },
+  });
+  listen.get("openWebuiTab")!(undefined);
+  await tick();
+  expect(names()).not.toContain("service.webview");
+  responses["service.status"] = ready;
+  responses["service.webview"] = { taskId: "new-task" };
+  await panel.refresh(false);
+  await tick();
+  expect(actions).toContainEqual(["openServiceWebview", "new-task"]);
+});
+
+test("stopped or failed service leaves the dashboard and never opens later without an explicit action", async () => {
+  for (const phase of ["stopped", "failed"]) {
+    const { names, responses, panel, listen, close } = setup({
+      "service.status": { ...ready, state: phase, autoStart: false, port: null },
+    });
+    listen.get("openWebuiTab")!(undefined);
+    await tick();
+    responses["service.status"] = ready;
+    await panel.refresh(false);
+    await tick();
+    expect(names()).not.toContain("service.webview");
+    expect(names()).not.toContain("service.start");
+    close();
+  }
+});
+
+test("user panel interaction cancels pending automatic opening", async () => {
+  const { panel, responses, names, listen } = setup({
+    "service.status": { ...ready, state: "starting", port: null },
+  });
+  listen.get("openWebuiTab")!(undefined);
+  await tick();
+  panel.select("settings");
+  responses["service.status"] = ready;
+  await panel.refresh(false);
+  await tick();
+  expect(names()).not.toContain("service.webview");
+});
+
+test("unmount suppresses stale live-task response and manual opening coalesces with active intent", async () => {
+  let finish!: (value: unknown) => void;
+  const { panel, names, listen, close } = setup({
+    "service.webview": new Promise((resolve) => (finish = resolve)),
+  });
+  listen.get("openWebuiTab")!(undefined);
+  await tick();
+  await panel.open();
+  expect(names().filter((name) => name === "service.webview")).toHaveLength(1);
+  close();
+  finish({ taskId: "late" });
+  await tick();
+  expect(names()).not.toContain("openServiceWebview");
 });

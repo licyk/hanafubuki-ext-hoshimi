@@ -6,6 +6,7 @@ export type Client = Pick<
   | "onBackend"
   | "onLocale"
   | "onSettings"
+  | "onOpenWebuiTab"
   | "patchSettings"
   | "openServiceWebview"
   | "openSettings"
