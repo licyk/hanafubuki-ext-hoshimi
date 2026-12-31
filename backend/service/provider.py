@@ -27,12 +27,14 @@ class Provider:
         self._failed = False
         self._process: Process | None = None
         self._id: str | None = None
+        self._base: str | None = None
         self._disabled_by_extension = False
         self._count: int | None = None
         try:
             value = json.loads(self.record.read_text(encoding="utf-8"))
             if isinstance(value.get("id"), str):
                 self._id = value["id"]
+                self._base = value.get("baseUrl") if isinstance(value.get("baseUrl"), str) else None
                 self._disabled_by_extension = value.get("disabledByExtension") is True
         except (OSError, ValueError, AttributeError):
             pass
@@ -41,7 +43,13 @@ class Provider:
         self.record.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.record.with_suffix(".tmp")
         temporary.write_text(
-            json.dumps({"id": self._id, "disabledByExtension": self._disabled_by_extension}),
+            json.dumps(
+                {
+                    "id": self._id,
+                    "baseUrl": self._base,
+                    "disabledByExtension": self._disabled_by_extension,
+                }
+            ),
             encoding="utf-8",
         )
         temporary.replace(self.record)
@@ -66,6 +74,19 @@ class Provider:
                     return
                 snapshot = self.host.agent_provider_snapshot()
                 old = self._owned(snapshot)
+                if old:
+                    # A user may repurpose a once extension-owned Provider.
+                    # Never move that row's key or custom headers to another endpoint.
+                    if (
+                        self._base is None
+                        and process
+                        and old["baseUrl"] == f"http://127.0.0.1:{process.port}/v1"
+                    ):
+                        self._base = old["baseUrl"]
+                        self._save()
+                    if old["baseUrl"] != self._base:
+                        self._failed = True
+                        return
                 if old is None and not wanted:
                     return
                 if wanted:
@@ -113,6 +134,7 @@ class Provider:
                     if len(new) != 1:
                         raise RuntimeError("Unidentified own provider")
                     self._id = new[0]["id"]
+                self._base = desired["baseUrl"]
                 self._disabled_by_extension = not wanted
                 self._save()
                 self._count = None
@@ -134,7 +156,7 @@ class Provider:
                 if not self._id:
                     return result
                 row = self._owned(self.host.agent_provider_snapshot())
-                if not row:
+                if not row or row.get("baseUrl") != self._base:
                     return result
                 result["credentialConfigured"] = bool(row.get("apiToken"))
                 if not row["enabled"]:

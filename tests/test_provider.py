@@ -82,3 +82,24 @@ def test_registry_respects_user_disable_and_never_adopts_another_provider(tmp_pa
         assert host.providers[0]["apiToken"] == "UNRELATED"
     finally:
         host.close()
+
+
+def test_no_credential_or_update_for_repurposed_owned_row(tmp_path):
+    host = LocalHost(tmp_path)
+    try:
+        host.backend.activate()
+        assert host.bound.wait(20)
+        host.wait()
+        row = host.providers[1]
+        row["baseUrl"] = "https://another.invalid/v1"
+        row["apiToken"] = "unrelated-new-secret"
+        rev = host.revision
+        host.change(agentProtocol="chatCompletions")
+        assert host.page("service.status")["provider"]["state"] == "failed"
+        assert host.revision == rev
+        assert row["apiToken"] == "unrelated-new-secret"
+        host.page("service.stop")
+        assert host.revision == rev
+        assert row["enabled"] is True
+    finally:
+        host.close()
