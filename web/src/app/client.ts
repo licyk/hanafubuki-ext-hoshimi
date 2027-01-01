@@ -37,7 +37,7 @@ export function backendClient(api: ExtensionApi, open: (url: string) => Promise<
       const listener = api.events.on("settings", () => callback());
       return () => listener.dispose();
     },
-    onOpenWebuiTab() { return () => {}; }, // old host native service-tab contribution is not exposed by v2.
+    onOpenWebuiTab() { return () => {}; }, // 0.5.3 opens the registered persistent service page directly.
     async patchSettings(patch) {
       await api.settings.patch(patch);
       await call("provider.sync").catch(() => undefined);

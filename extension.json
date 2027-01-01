@@ -10,7 +10,7 @@
     "zh": "在本机运行 Hoshimi，为应用程序和 Hanafubuki Agent 提供模型接口。"
   },
   "engines": {
-    "hanafubuki": ">=0.5.0"
+    "hanafubuki": ">=0.5.3"
   },
   "frontend": {
     "entry": "dist/index.js",
