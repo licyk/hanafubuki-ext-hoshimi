@@ -2,12 +2,43 @@ import json
 import secrets
 
 import pytest
+from hoshimi.core.providers.factory import PROVIDER_CLASSES
 from live_host import LocalHost
 from service.transport import GatewayError, request
 
 
 @pytest.fixture
 def app(tmp_path):
+    # Exercise the actual Hoshimi HTTP API without depending on public stations
+    # (their live catalog discovery can exceed the extension's RPC deadline).
+    # All credentials, model data and the URL are local synthetic fixtures.
+    providers = {
+        provider_id: {"enabled": False}
+        for provider_id, provider in PROVIDER_CLASSES.items()
+        if provider.keyless
+    }
+    providers["agg"] = {
+        "enabled": True,
+        "accounts": [
+            {
+                "api_key": "test-not-a-real-credential",
+                "base_url": "http://127.0.0.1:1/v1",
+                "models": ["fixture-model"],
+                "options": {"model_specs": {"fixture-model": {"reasoning": False}}},
+            }
+        ],
+    }
+    config = tmp_path / "data" / "config.json"
+    config.parent.mkdir()
+    config.write_text(
+        json.dumps(
+            {
+                "server": {"auto_refresh": False, "auto_checkin": False, "check_updates": False},
+                "providers": providers,
+            }
+        ),
+        encoding="utf-8",
+    )
     host = LocalHost(tmp_path)
     try:
         host.backend.activate()
@@ -23,7 +54,7 @@ def test_real_dashboard_selects_fields_and_applies_only_edits(app):
     assert isinstance(overview["version"], str) and overview["version"]
     assert overview["baseUrl"] == f"http://127.0.0.1:{app.settings['port']}/v1"
     assert "data_dir" not in overview
-    assert app.page("dashboard.models")[0]["id"]
+    assert [row["id"] for row in app.page("dashboard.models")] == ["fixture-model"]
     channels = app.page("dashboard.channels")
     assert channels and all("forms" not in c and "network" not in c for c in channels)
     for span in ("day", "7d"):
