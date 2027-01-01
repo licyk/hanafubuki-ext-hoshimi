@@ -37,7 +37,7 @@ export function backendClient(api: ExtensionApi, open: (url: string) => Promise<
       const listener = api.events.on("settings", () => callback());
       return () => listener.dispose();
     },
-    onOpenWebuiTab() { return () => {}; }, // 0.5.3 opens the registered persistent service page directly.
+    onOpenWebuiTab() { return () => {}; }, // 0.5.4 opens the registered persistent service page directly.
     async patchSettings(patch) {
       await api.settings.patch(patch);
       await call("provider.sync").catch(() => undefined);
