@@ -6,25 +6,54 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import httpx
 import pytest
 from live_host import LocalHost, free_port
+from main import LoopbackProxyHandler
 from service.transport import GatewayError
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_only_literal_loopback_bypasses_the_normal_proxy_handler(monkeypatch):
+    routed = []
+
+    def forward(_self, req, proxy, scheme):
+        routed.append((req.full_url, proxy, scheme))
+        return "delegated"
+
+    monkeypatch.setattr(urllib.request.ProxyHandler, "proxy_open", forward)
+    proxy = "http://127.0.0.1:8080"
+    handler = LoopbackProxyHandler({"http": proxy})
+    for url in ("http://127.0.0.1:1234/v1/call", "http://[::1]:1234/v1/call"):
+        assert handler.proxy_open(urllib.request.Request(url), proxy, "http") is None
+    assert not routed
+    for url in ("http://example.invalid/", "http://127.0.0.1.example.invalid/"):
+        assert handler.proxy_open(urllib.request.Request(url), proxy, "http") == "delegated"
+    assert routed == [
+        ("http://example.invalid/", proxy, "http"),
+        ("http://127.0.0.1.example.invalid/", proxy, "http"),
+    ]
 
 
 def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    bridge_called = threading.Event()
+    proxy_called = threading.Event()
+
     class Bridge(BaseHTTPRequestHandler):
         def do_POST(self):
+            assert self.path == "/v1/call"
             assert self.headers["Authorization"] == "Bearer fixture-token"
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["extensionId"] == "test.hoshimi"
             assert body["method"] == "extensions.settings.get"
+            bridge_called.set()
             result = json.dumps({"result": {"autoStart": False}}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(result)))
@@ -34,55 +63,107 @@ def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
         def log_message(self, *args):
             pass
 
+    class ProxyTrap(BaseHTTPRequestHandler):
+        def do_POST(self):
+            # Never forward credentials. This loopback-only fake proxy proves
+            # that the actual SDK client does not inherit a system/env proxy.
+            proxy_called.set()
+            self.send_error(502)
+
+        def log_message(self, *args):
+            pass
+
     bridge = ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
-    worker = threading.Thread(target=bridge.serve_forever, daemon=True)
-    worker.start()
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), ProxyTrap)
+    servers = (bridge, proxy)
+    workers = [threading.Thread(target=server.serve_forever, daemon=True) for server in servers]
+    for worker in workers:
+        worker.start()
     port = free_port()
-    child = subprocess.Popen(
-        [sys.executable, str(ROOT / "backend/main.py")],
-        cwd=ROOT,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env={
-            **os.environ,
-            "HANAFUBUKI_EXT_ID": "test.hoshimi",
-            "HANAFUBUKI_EXT_DATA": str(tmp_path),
-            "HANAFUBUKI_EXT_PORT": str(port),
-            "HANAFUBUKI_HOST_URL": f"http://127.0.0.1:{bridge.server_port}",
-            "HANAFUBUKI_HOST_TOKEN": "fixture-token",
-        },
-    )
+    proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+    output = tmp_path / "gateway-test.log"
     try:
-        with httpx.Client(trust_env=False) as client:
-            base = f"http://127.0.0.1:{port}"
-            until = time.monotonic() + 15
-            while time.monotonic() < until:
-                try:
-                    if client.get(base + "/health").status_code == 200:
-                        break
-                except httpx.HTTPError:
-                    pass
-                time.sleep(0.1)
-            assert client.post(base + "/rpc", json={"method": "service.status"}).status_code == 401
-            headers = {"Authorization": "Bearer fixture-token", "Origin": "http://tauri.localhost"}
-            assert (
-                client.post(
-                    base + "/rpc",
-                    headers={**headers, "Origin": "https://evil.invalid"},
-                    json={"method": "service.start"},
-                ).status_code
-                == 401
+        with output.open("wb") as log:
+            child = subprocess.Popen(
+                [sys.executable, str(ROOT / "backend/main.py")],
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    **os.environ,
+                    "HANAFUBUKI_EXT_ID": "test.hoshimi",
+                    "HANAFUBUKI_EXT_DATA": str(tmp_path),
+                    "HANAFUBUKI_EXT_PORT": str(port),
+                    "HANAFUBUKI_HOST_URL": f"http://127.0.0.1:{bridge.server_port}",
+                    "HANAFUBUKI_HOST_TOKEN": "fixture-token",
+                    "HTTP_PROXY": proxy_url,
+                    "http_proxy": proxy_url,
+                    "HTTPS_PROXY": proxy_url,
+                    "https_proxy": proxy_url,
+                    "ALL_PROXY": proxy_url,
+                    "all_proxy": proxy_url,
+                    "NO_PROXY": "",
+                    "no_proxy": "",
+                },
             )
-            reply = client.post(base + "/rpc", headers=headers, json={"method": "service.status"})
-            assert reply.json()["result"]["state"] == "stopped"
-            assert reply.headers["Access-Control-Allow-Origin"] == "http://tauri.localhost"
-            assert reply.headers["Cache-Control"] == "no-store"
+            try:
+                with httpx.Client(trust_env=False, timeout=5) as client:
+                    base = f"http://127.0.0.1:{port}"
+                    until = time.monotonic() + 30
+                    while time.monotonic() < until and child.poll() is None:
+                        try:
+                            health = client.get(base + "/health", timeout=0.5)
+                            if health.status_code == 200 and health.json() == {
+                                "ok": True,
+                                "extensionId": "test.hoshimi",
+                            }:
+                                break
+                        except (httpx.HTTPError, ValueError):
+                            pass
+                        time.sleep(0.1)
+                    else:
+                        details = output.read_text(encoding="utf-8", errors="replace")[-4000:]
+                        pytest.fail(
+                            f"Gateway failed to become ready (exit={child.poll()}): {details}"
+                        )
+                    assert not proxy_called.is_set(), "Host SDK routed loopback bearer via a proxy"
+                    assert bridge_called.is_set(), "Missing SDK Bridge settings call"
+                    assert (
+                        client.post(base + "/rpc", json={"method": "service.status"}).status_code
+                        == 401
+                    )
+                    headers = {
+                        "Authorization": "Bearer fixture-token",
+                        "Origin": "http://tauri.localhost",
+                    }
+                    assert (
+                        client.post(
+                            base + "/rpc",
+                            headers={**headers, "Origin": "https://evil.invalid"},
+                            json={"method": "service.start"},
+                        ).status_code
+                        == 401
+                    )
+                    reply = client.post(
+                        base + "/rpc", headers=headers, json={"method": "service.status"}
+                    )
+                    assert reply.json()["result"]["state"] == "stopped"
+                    assert reply.headers["Access-Control-Allow-Origin"] == "http://tauri.localhost"
+                    assert reply.headers["Cache-Control"] == "no-store"
+                    assert not proxy_called.is_set(), "Authenticated RPC used a proxy"
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(timeout=5)
     finally:
-        child.terminate()
-        child.wait(timeout=10)
-        bridge.shutdown()
-        bridge.server_close()
-        worker.join(timeout=3)
+        for server, worker in zip(servers, workers, strict=True):
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=3)
 
 
 def test_startup_probes_its_own_service_without_a_frame(tmp_path):

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import signal
 import sys
 import threading
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 
@@ -18,6 +21,19 @@ from protocol.backend import Backend  # noqa: E402
 from service.transport import GatewayError  # noqa: E402
 
 ORIGINS = {"http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+
+
+class LoopbackProxyHandler(urllib.request.ProxyHandler):
+    """Keep the SDK Host Bridge direct without disabling upstream proxies."""
+
+    def proxy_open(self, req: urllib.request.Request, proxy: str, scheme: str) -> Any:
+        try:
+            hostname = urlsplit(req.full_url).hostname
+            if hostname is not None and ipaddress.ip_address(hostname).is_loopback:
+                return None
+        except ValueError:
+            pass
+        return super().proxy_open(req, proxy, scheme)
 
 
 class GatewayApp(ExtensionApp):
@@ -114,4 +130,9 @@ class GatewayApp(ExtensionApp):
 
 
 if __name__ == "__main__":
+    # The SDK uses urllib for the local Host Bridge. Never send its loopback
+    # bearer via an environment/system proxy, including on macOS. This opener
+    # affects only this supervised process; non-loopback routes keep normal
+    # proxy discovery, and the Hoshimi child keeps its original environment.
+    urllib.request.install_opener(urllib.request.build_opener(LoopbackProxyHandler()))
     GatewayApp().run()
