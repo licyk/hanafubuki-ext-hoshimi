@@ -66,7 +66,12 @@ class GatewayApp(ExtensionApp):
                 origin = self.headers.get("Origin")
                 if origin in ORIGINS:
                     self.send_header("Access-Control-Allow-Origin", origin)
-                    self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                    # The SDK's backend.fetch adds its own header. Allow the
+                    # browser to send it, but authenticate RPC only by bearer.
+                    self.send_header(
+                        "Access-Control-Allow-Headers",
+                        "Authorization, Content-Type, X-Hanafubuki-Extension-Token",
+                    )
                     self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                     self.send_header("Vary", "Origin")
                 self.send_header("Content-Type", "application/json")

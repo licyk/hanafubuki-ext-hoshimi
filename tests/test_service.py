@@ -184,9 +184,51 @@ def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
                         client.post(base + "/rpc", json={"method": "service.status"}).status_code
                         == 401
                     )
+                    # WebView preflight includes the host SDK's own header in
+                    # addition to the RPC bearer and JSON content type.
+                    origin = "http://tauri.localhost"
+                    sdk_header = "X-Hanafubuki-Extension-Token"
+                    preflight_headers = {
+                        "Origin": origin,
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": (
+                            "authorization,content-type,x-hanafubuki-extension-token"
+                        ),
+                    }
+                    preflight = client.options(base + "/rpc", headers=preflight_headers)
+                    assert preflight.status_code == 204
+                    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+                    allowed_methods = preflight.headers["Access-Control-Allow-Methods"]
+                    assert set(allowed_methods.lower().split(", ")) == {"get", "post", "options"}
+                    assert {
+                        name.strip().lower()
+                        for name in preflight.headers["Access-Control-Allow-Headers"].split(",")
+                    } == {"authorization", "content-type", sdk_header.lower()}
+                    assert "Access-Control-Allow-Credentials" not in preflight.headers
+                    denied = client.options(
+                        base + "/rpc", headers={**preflight_headers, "Origin": "https://evil.invalid"}
+                    )
+                    assert denied.status_code == 403
+                    assert "Access-Control-Allow-Origin" not in denied.headers
+                    assert "Access-Control-Allow-Headers" not in denied.headers
+
+                    # CORS permission for the SDK header must never turn it into
+                    # an alternative credential. The original bearer is required.
+                    for authorization in ({}, {"Authorization": "Bearer wrong"}):
+                        assert (
+                            client.post(
+                                base + "/rpc",
+                                headers={
+                                    "Origin": origin, sdk_header: "fixture-token", **authorization
+                                },
+                                json={"method": "service.status"},
+                            ).status_code
+                            == 401
+                        )
                     headers = {
                         "Authorization": "Bearer fixture-token",
-                        "Origin": "http://tauri.localhost",
+                        "Origin": origin,
+                        sdk_header: "fixture-token",
                     }
                     assert (
                         client.post(
