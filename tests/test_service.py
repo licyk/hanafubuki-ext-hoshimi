@@ -2,11 +2,13 @@
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
@@ -85,7 +87,7 @@ def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
     try:
         with output.open("wb") as log:
             child = subprocess.Popen(
-                [sys.executable, str(ROOT / "backend/main.py")],
+                [sys.executable, "-X", "faulthandler", "-u", str(ROOT / "backend/main.py")],
                 cwd=ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -110,21 +112,37 @@ def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
                 with httpx.Client(trust_env=False, timeout=5) as client:
                     base = f"http://127.0.0.1:{port}"
                     until = time.monotonic() + 30
+                    last_health = "no reply"
                     while time.monotonic() < until and child.poll() is None:
                         try:
                             health = client.get(base + "/health", timeout=0.5)
+                            last_health = f"HTTP {health.status_code}"
                             if health.status_code == 200 and health.json() == {
                                 "ok": True,
                                 "extensionId": "test.hoshimi",
                             }:
                                 break
-                        except (httpx.HTTPError, ValueError):
-                            pass
+                        except (httpx.HTTPError, ValueError) as error:
+                            last_health = type(error).__name__
                         time.sleep(0.1)
                     else:
-                        details = output.read_text(encoding="utf-8", errors="replace")[-4000:]
+                        # The guest is the fixture's own process and the test
+                        # already failed its bounded readiness gate. Capture a
+                        # stack from a stuck POSIX guest before cleanup, without
+                        # changing how the production entry point starts.
+                        exit_code = child.poll()
+                        if exit_code is None and os.name != "nt":
+                            with suppress(ProcessLookupError):
+                                child.send_signal(signal.SIGABRT)
+                            with suppress(subprocess.TimeoutExpired):
+                                child.wait(timeout=5)
+                        details = output.read_text(encoding="utf-8", errors="replace")
+                        if len(details) > 16000:
+                            details = details[:12000] + "\n...\n" + details[-4000:]
                         pytest.fail(
-                            f"Gateway failed to become ready (exit={child.poll()}): {details}"
+                            f"Gateway failed to become ready (exit={exit_code}, "
+                            f"health={last_health}, bridge={bridge_called.is_set()}, "
+                            f"proxy={proxy_called.is_set()}): {details}"
                         )
                     assert not proxy_called.is_set(), "Host SDK routed loopback bearer via a proxy"
                     assert bridge_called.is_set(), "Missing SDK Bridge settings call"
