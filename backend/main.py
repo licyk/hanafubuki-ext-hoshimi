@@ -11,6 +11,7 @@ import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -34,6 +35,20 @@ class LoopbackProxyHandler(urllib.request.ProxyHandler):
         except ValueError:
             pass
         return super().proxy_open(req, proxy, scheme)
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    """Bind only a literal loopback IP, without blocking on reverse DNS."""
+
+    def server_bind(self) -> None:
+        host = self.server_address[0]
+        if not ipaddress.ip_address(host).is_loopback:
+            raise ValueError("Gateway must bind a literal loopback IP")
+        # HTTPServer.server_bind calls socket.getfqdn after binding. A local
+        # supervisor neither needs nor should wait for a DNS/mDNS lookup.
+        # Keep standard TCP bind/reuse behavior and the HTTPServer attributes.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class GatewayApp(ExtensionApp):
@@ -111,7 +126,7 @@ class GatewayApp(ExtensionApp):
             def log_message(self, format: str, *args: Any) -> None:
                 pass
 
-        return ThreadingHTTPServer(("127.0.0.1", self.host.port if port is None else port), Handler)
+        return LoopbackHTTPServer(("127.0.0.1", self.host.port if port is None else port), Handler)
 
     def run(self, port: int | None = None) -> None:
         server = self.create_server(port)

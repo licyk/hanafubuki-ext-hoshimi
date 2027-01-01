@@ -13,8 +13,9 @@ from pathlib import Path
 
 import httpx
 import pytest
+from hanafubuki_sdk import HostClient
 from live_host import LocalHost, free_port
-from main import LoopbackProxyHandler
+from main import GatewayApp, LoopbackHTTPServer, LoopbackProxyHandler
 from service.transport import GatewayError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,9 +42,42 @@ def test_only_literal_loopback_bypasses_the_normal_proxy_handler(monkeypatch):
     ]
 
 
+def test_gateway_binds_loopback_without_reverse_dns(tmp_path, monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler
+
+    def forbidden_dns(*_args, **_kwargs):
+        raise AssertionError("literal loopback HTTP server must not call getfqdn")
+
+    monkeypatch.setattr(socket, "getfqdn", forbidden_dns)
+    with pytest.raises(ValueError, match="literal loopback"):
+        LoopbackHTTPServer(("0.0.0.0", 0), BaseHTTPRequestHandler)
+    host = HostClient("test.hoshimi", 0, str(tmp_path), "", "fixture-token")
+    with GatewayApp(host).create_server(0) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            assert server.server_name == "127.0.0.1"
+            assert server.server_port == server.server_address[1] > 0
+            assert server.server_address[0] == "127.0.0.1"
+            with httpx.Client(trust_env=False, timeout=5) as client:
+                base = f"http://127.0.0.1:{server.server_port}"
+                assert client.get(base + "/health").json() == {
+                    "ok": True,
+                    "extensionId": "test.hoshimi",
+                }
+                assert (
+                    client.post(base + "/rpc", json={"method": "service.status"}).status_code
+                    == 401
+                )
+        finally:
+            server.shutdown()
+            worker.join(timeout=3)
+
+
 def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     bridge_called = threading.Event()
     proxy_called = threading.Event()
@@ -75,8 +109,8 @@ def test_authenticated_guest_with_actual_sdk_and_http_bridge(tmp_path):
         def log_message(self, *args):
             pass
 
-    bridge = ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
-    proxy = ThreadingHTTPServer(("127.0.0.1", 0), ProxyTrap)
+    bridge = LoopbackHTTPServer(("127.0.0.1", 0), Bridge)
+    proxy = LoopbackHTTPServer(("127.0.0.1", 0), ProxyTrap)
     servers = (bridge, proxy)
     workers = [threading.Thread(target=server.serve_forever, daemon=True) for server in servers]
     for worker in workers:
